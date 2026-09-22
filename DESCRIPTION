@@ -1,0 +1,17 @@
+Package: ccvariance
+Title: Transparent Connected Components Variance Estimation
+Version: 0.0.0.9000
+Authors@R: c(
+    person("Sylvia", "Klosin", email = "sklosin@ucdavis.edu", role = c("aut", "cre"))
+  )
+Description: Minimal, transparent implementations of the connected components
+    variance estimator defined for design-based Horvitz-Thompson estimators.
+    The package is designed to keep the mathematical objects used by the
+    estimator explicit and easy to audit.
+License: MIT + file LICENSE
+Encoding: UTF-8
+Roxygen: list(markdown = TRUE)
+RoxygenNote: 7.3.2
+Suggests:
+    testthat (>= 3.0.0)
+Config/testthat/edition: 3

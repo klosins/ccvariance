@@ -1,0 +1,57 @@
+.validate_ezz <- function(EZZ) {
+  if (!is.matrix(EZZ)) {
+    stop("`EZZ` must be a matrix.", call. = FALSE)
+  }
+
+  if (!is.numeric(EZZ)) {
+    stop("`EZZ` must be numeric.", call. = FALSE)
+  }
+
+  if (nrow(EZZ) != ncol(EZZ)) {
+    stop("`EZZ` must be square.", call. = FALSE)
+  }
+
+  if (anyNA(EZZ)) {
+    stop("`EZZ` must not contain missing values.", call. = FALSE)
+  }
+
+  if (!isTRUE(all.equal(EZZ, t(EZZ), tolerance = 0))) {
+    stop("`EZZ` must be symmetric.", call. = FALSE)
+  }
+
+  if (any(diag(EZZ) <= 0)) {
+    stop("All diagonal entries of `EZZ` must be strictly positive.", call. = FALSE)
+  }
+
+  invisible(EZZ)
+}
+
+.validate_tol <- function(tol) {
+  if (!is.numeric(tol) || length(tol) != 1L || is.na(tol) || tol < 0) {
+    stop("`tol` must be one nonnegative number.", call. = FALSE)
+  }
+
+  invisible(tol)
+}
+
+.normalize_components <- function(components, K) {
+  if (!is.numeric(components) || length(components) != K || anyNA(components)) {
+    stop("`components` must be a length-K numeric vector with no missing values.", call. = FALSE)
+  }
+
+  components <- as.integer(components)
+  if (any(components <= 0L)) {
+    stop("`components` must contain positive component labels.", call. = FALSE)
+  }
+
+  components
+}
+
+.component_sizes <- function(components) {
+  tab <- table(components)
+  as.integer(tab[match(sort(unique(components)), as.integer(names(tab)))])
+}
+
+.component_count <- function(components) {
+  length(unique(components))
+}
