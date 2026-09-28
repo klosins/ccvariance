@@ -1,8 +1,7 @@
 # ccvariance
 
 `ccvariance` is a small R implementation of the connected-components (CC)
-variance estimator in the paper. It is designed to make the paper's objects
-visible in the code rather than hide them behind generic matrix names.
+variance estimator in the paper. 
 
 ## Start Here
 
