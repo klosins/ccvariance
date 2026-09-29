@@ -3,7 +3,7 @@
 ccvariance gives design-based standard errors for causal estimates when the
 treatment assignment process is known, but can create dependence across people
 or places. Examples include spillovers in networks, spatial treatments, and
-hurricanes that can hit several counties at once.
+natural-disaster shocks.
 
 The package's main job is the connected-components (CC) variance estimator.
 It also includes familiar Horvitz--Thompson (HT) and Hájek treatment-effect
