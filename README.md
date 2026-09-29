@@ -1,77 +1,85 @@
 # ccvariance
 
-ccvariance helps analyze experiments and natural experiments in which one
-treatment event can affect several places at once. It estimates a treatment
-effect with inverse-probability weighting and gives it a connected-components
-(CC) design-based standard error.
+ccvariance gives design-based standard errors for causal estimates when the
+treatment assignment process is known, but can create dependence across people
+or places. Examples include spillovers in networks, spatial treatments, and
+hurricanes that can hit several counties at once.
 
-The idea is simple: if you can plausibly re-create the random process that
-generated treatment—for example, where a grocery store could have opened or
-which year each hurricane occurred—you can use those re-creations to learn the
-probabilities needed for estimation and inference.
+The package's main job is the connected-components (CC) variance estimator.
+It also includes familiar Horvitz--Thompson (HT) and Hájek treatment-effect
+estimators, so you can estimate an effect and its design-based uncertainty in
+one place.
 
-## A running example: nearby grocery stores and restaurant traffic
+## Is this for my study?
 
-Suppose you want to estimate whether a restaurant gets more foot traffic when
-there is a grocery store within 0.1 miles. This is the spatial-treatment
-setting studied by Pollmann (2026).
+Use ccvariance when:
 
-For each restaurant, define two exposure states:
+1. You can describe how treatment was assigned, or a credible random process
+   that could have assigned it.
+2. You can simulate that process many times.
+3. You can define a small set of treatment exposures that answer your question,
+   such as near/not near, treated/control, or direct/indirect exposure.
 
-- near: at least one nearby candidate grocery-store site is active;
+You do not need a separate formula for every probability. The simulations do
+that work for you.
+
+## Example: does a nearby grocery store change restaurant traffic?
+
+Suppose each restaurant is either:
+
+- near: at least one nearby candidate grocery-store site is active; or
 - none: no nearby candidate site is active.
 
-The causal question is the average difference in foot traffic between those
-two states. Restaurants can share nearby candidate sites, so one active site
-can make several restaurants near together. Ordinary independent-observation
-standard errors do not reflect that shared exposure.
+For restaurant i, imagine two potential foot-traffic outcomes:
 
-The analysis has one source of design information: draws from the assignment
-process. A draw can come from known site probabilities, a randomization
-protocol, or a scientifically defensible simulation of the assignment process.
-For each draw, record every restaurant's exposure. The same draws supply both
-the point-estimation probabilities and the pair probabilities for the CC
-standard error.
+~~~text
+Y_i(near) = traffic if a nearby store is active
+Y_i(none) = traffic if no nearby store is active
+~~~
 
-## Step 1: simulate the exposure design
+We observe only one of them. The question is the average difference,
+Y_i(near) minus Y_i(none), across restaurants.
 
-Make exposure_draws a matrix with one row per plausible assignment draw and
-one column per restaurant. Its entries are the exposure labels that would
-result under that draw.
+Nearby restaurants can share candidate sites. One active site may therefore
+change several restaurants' exposures together. That is why ordinary standard
+errors that treat restaurants as independent are not appropriate.
+
+### 1. Re-create the assignment process
+
+Simulate the candidate-site assignment process. For every simulated assignment,
+apply your exposure rule to each restaurant and save the resulting exposures.
 
 ~~~r
-# B rows = simulated site-assignment draws; N columns = restaurants.
-# exposure_draws[b, i] is "near", "none", or another exposure for
-# restaurant i in draw b. Construct it from your candidate-site design.
-B <- nrow(exposure_draws)
-N <- ncol(exposure_draws)
+# One row per simulated assignment; one column per restaurant.
+# Each entry is "near", "none", or another exposure label.
+# Create this matrix with your design-specific simulation code.
+exposure_draws <- your_simulated_exposures
 
-# Observed exposure and outcome in the realized assignment.
+# What actually happened in the observed data.
 exposure <- observed_exposure
 outcome <- restaurant_foot_traffic
 ~~~
 
-If candidate sites are independently active with known probabilities, each row
-is one draw of all sites followed by your exposure rule. If the design is more
-complicated, use its actual randomization algorithm instead.
+If sites are independently active with known probabilities, one simulated row
+is simply a draw of all sites followed by your near/not-near rule. If the
+design is more complicated, use its actual assignment algorithm.
 
-## Step 2: estimate the effect
+### 2. Estimate the treatment effect
 
-The simulated draws give the probability that each restaurant is in each
-comparison exposure:
+The simulated draws tell us how likely each restaurant was to be in each
+exposure.
 
 ~~~r
 prob_near <- colMeans(exposure_draws == "near")
 prob_none <- colMeans(exposure_draws == "none")
 ~~~
 
-Feed those probabilities, observed outcomes, and observed exposure labels
-directly to the point estimators:
+Now estimate the effect:
 
 ~~~r
 library(ccvariance)
 
-# Finite-design-unbiased Horvitz--Thompson estimate.
+# HT is unbiased under the assignment design.
 estimate_ht <- ht_ate(
   outcome, exposure,
   probability_a = prob_near,
@@ -80,7 +88,7 @@ estimate_ht <- ht_ate(
   exposure_b = "none"
 )
 
-# Usually more stable normalized (Hájek) estimate.
+# Hájek is a normalized version that is often more stable in practice.
 estimate_hajek <- hajek_ate(
   outcome, exposure,
   probability_a = prob_near,
@@ -90,115 +98,94 @@ estimate_hajek <- hajek_ate(
 )
 ~~~
 
-Both estimates are near minus none. HT divides each observed outcome by its
-own chance of appearing in that exposure. Hájek does the same reweighting and
-then normalizes each exposure group's weights.
+A positive estimate means that restaurants have higher traffic when they are
+near an active grocery store.
 
-For Pollmann's full weighted marginal-effect estimand, the point estimate is
-Hájek-style but uses application-specific site weights and influence scores.
-The workflow below is unchanged: construct the relevant observed score vector
-and its design probabilities, then use the generic CC variance function.
+### 3. Get a CC standard error for the HT estimate
 
-## Step 3: turn the same draws into a CC standard error
-
-For the standard error, make two cells per restaurant, in a fixed order:
-
-1. restaurant 1 under near, through restaurant N under near;
-2. restaurant 1 under none, through restaurant N under none.
+The same simulations tell us which restaurant exposures can happen together.
+For each simulated assignment, create one yes/no column for every restaurant
+under near, followed by every restaurant under none.
 
 ~~~r
-# One row per design draw; one column per restaurant-exposure cell.
-cell_draws <- cbind(
+# Each row is a simulated assignment. A 1 means the corresponding
+# restaurant/exposure outcome would be observed in that assignment.
+observed_in_draw <- 1L * cbind(
   exposure_draws == "near",
   exposure_draws == "none"
 )
 
-# EZZ[k, l] is the chance that cells k and l occur together.
-EZZ <- crossprod(cell_draws) / B
+# joint_probabilities[k, l] is the share of simulated assignments in which
+# both restaurant/exposure outcomes k and l would be observed.
+joint_probabilities <- crossprod(observed_in_draw) / nrow(observed_in_draw)
 
-# Matching observed cell outcomes. Zeros mean the cell was not realized;
-# signs encode near minus none.
-y_obs <- c(
+# Outcomes in the same order: all near outcomes, then all none outcomes.
+# A zero says that outcome was not observed in the realized assignment.
+observed_outcomes <- c(
   ifelse(exposure == "near", outcome, 0),
   ifelse(exposure == "none", -outcome, 0)
 )
 
 variance_ht <- cc_ate_variance(
-  y_obs, EZZ, y_convention = "signed_unscaled"
+  observed_outcomes,
+  joint_probabilities,
+  y_convention = "signed_unscaled"
 )
 se_ht <- sqrt(max(variance_ht, 0))
 ~~~
 
-EZZ is just a compact record of what your simulated assignments say can
-happen together. Its diagonal is c(prob_near, prob_none); off-diagonal
-entries are joint probabilities. A zero means impossible together under the
-design, which is exactly the information CC uses.
+That is the complete basic workflow. The first input to cc_ate_variance is
+what you observed. The second is what your simulated assignment process says
+could have been observed together.
 
-Use enough draws that you can distinguish a genuinely impossible pair from a
-rare pair missed by simulation. When probabilities are known analytically, use
-them directly. By default, ccvariance treats only exact zeros as impossible.
+Use enough simulations that a pair missing from the simulation is genuinely
+impossible, rather than merely rare. If you know the probabilities exactly,
+use those exact values instead.
 
-The variance above corresponds exactly to estimate_ht. A CC standard error for
-a Hájek estimator is an asymptotic influence-score calculation. For the full
-Pollmann estimator, construct its plug-in or leave-out score vector as
-described in the paper and use:
+### 4. One quick diagnostic
 
 ~~~r
-cc_variance_from_ezz(y_obs = observed_scores, EZZ = EZZ_scores, denom = K)
-~~~
-
-## Step 4: check the design before reporting CC inference
-
-~~~r
-prepared <- prepare_cc_estimator(EZZ)
+prepared <- prepare_cc_estimator(joint_probabilities)
 prepared$n_components
-table(prepared$components)
 ~~~
 
-CC needs at least two connected components in the graph of impossible
-restaurant-exposure pairs. These components are determined by the design; they
-are not clusters you choose. In the paper's public synthetic Pollmann data,
-they arise naturally from overlapping candidate-store catchment areas.
+CC needs this number to be at least two. The components come from the
+assignment design; they are not clusters you choose.
 
-## The same workflow for hurricanes
+## Hurricanes work the same way
 
-For hurricanes, the random objects are complete storms. A storm keeps its
-geographic footprint when it is assigned to another year. A county's treatment
-in year X is whether at least one storm assigned to year X hits it.
+For hurricanes, simulate or permute complete storms across year slots. A storm
+keeps its geographic footprint when it moves to another year. Then determine,
+in each simulated world, whether each county was hit in the year of interest.
 
-The workflow is the same:
+From there, use exactly the same four steps:
 
-1. Generate draws by permuting complete storms across observed year slots, or
-   simulate storm paths from a climate model conditional on initial conditions.
-2. Derive each county's treatment history or event-time exposure on each draw.
-3. Use draw frequencies for the probability vectors in ht_ate or hajek_ate.
-4. Stack comparison cells across draws, form EZZ, and pass it with matching
-   signed y_obs to cc_ate_variance.
+1. save county exposures from each storm draw;
+2. calculate exposure probabilities and estimate HT or Hájek effects;
+3. calculate joint probabilities from the same draws;
+4. pass observed outcomes and joint probabilities to cc_ate_variance.
 
 [examples/hurricane_exchangeability_example.R](examples/hurricane_exchangeability_example.R)
-is a complete small example. It has multiple storms per year, permutes storm
-paths across year slots, naturally obtains four CC components, and verifies
-that CC is unbiased in expectation under a sharp null.
+is a runnable small example with multiple storms per year. It naturally
+produces four CC components and verifies that the CC variance estimator is
+unbiased in expectation under a sharp null.
+
+## A note on the full Pollmann estimator
+
+The example above is a simple two-exposure HT analysis. Pollmann's full
+weighted marginal-effect estimator is Hájek-style and uses site weights and
+influence scores. The same principle applies, but its observed outcomes are
+those scores rather than raw traffic. Use cc_variance_from_ezz with the score
+vector and its joint-probability matrix after constructing them.
 
 ## What CC guarantees
 
-CC is a variance estimator, not a claim that effects are homogeneous. In
-general it estimates an upper bound on the design-based variance of the HT
-estimate. It is exactly unbiased when causal-effect sums are the same across
-connected components, including under the sharp null of no effects.
+For an HT estimate, CC estimates an upper bound on its design-based variance.
+It is exactly unbiased when causal-effect sums are the same across connected
+components, including under the sharp null of no effects.
 
-## Installation and advanced use
+## Installation
 
 ~~~r
 remotes::install_github("klosins/ccvariance")
-~~~
-
-For repeated simulations, create prepared <- prepare_cc_estimator(EZZ) once
-and use cc_variance_one_draw or cc_variance_chunked. The returned object
-exposes the graph, components, and CC weight matrices for auditing.
-
-Run local checks with:
-
-~~~r
-testthat::test_local()
 ~~~
