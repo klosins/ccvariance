@@ -87,6 +87,9 @@ observed_vector <- function(D) {
 
 D_observed <- county_path(seq_len(nrow(storm_hits)))
 y_obs <- observed_vector(D_observed)
+observed_a <- has_path(D_observed, path_a)
+observed_b <- has_path(D_observed, path_b)
+observed_exposure <- ifelse(observed_a, "year_1_hit", ifelse(observed_b, "year_2_hit", "other"))
 
 # The connected components are a consequence of the storm footprints and the
 # assignment rule. Never impose them by hand. CC is available only when this
@@ -95,11 +98,21 @@ components <- joint_unobservability_components(EZZ)
 print(table(components))
 
 if (attr(components, "count") > 1L) {
-  tau_hat <- sum(y_obs / diag(EZZ)) / N
+  probability_a <- diag(EZZ)[seq_len(N)]
+  probability_b <- diag(EZZ)[N + seq_len(N)]
+  tau_hat <- ht_ate(
+    outcome_year_2, observed_exposure, probability_a, probability_b,
+    exposure_a = "year_1_hit", exposure_b = "year_2_hit"
+  )
+  tau_hajek <- hajek_ate(
+    outcome_year_2, observed_exposure, probability_a, probability_b,
+    exposure_a = "year_1_hit", exposure_b = "year_2_hit"
+  )
   prepared <- prepare_cc_estimator(EZZ)
   vhat_cc <- cc_variance_one_draw(y_obs, prepared, denom = N)
   print(c(
     estimate = tau_hat,
+    hajek_estimate = tau_hajek,
     cc_variance = vhat_cc,
     cc_standard_error = sqrt(max(vhat_cc, 0)),
     connected_components = attr(components, "count")
@@ -109,9 +122,16 @@ if (attr(components, "count") > 1L) {
   # the full assignment distribution, so `mean(vhat_draws)` is the exact
   # expectation of the CC estimator for this toy design.
   draw_results <- t(vapply(seq_len(nrow(storm_permutations)), function(draw) {
-    y_draw <- observed_vector(county_path(storm_permutations[draw, ]))
+    D_draw <- county_path(storm_permutations[draw, ])
+    y_draw <- observed_vector(D_draw)
+    draw_a <- has_path(D_draw, path_a)
+    draw_b <- has_path(D_draw, path_b)
+    draw_exposure <- ifelse(draw_a, "year_1_hit", ifelse(draw_b, "year_2_hit", "other"))
     c(
-      estimate = sum(y_draw / diag(EZZ)) / N,
+      estimate = ht_ate(
+        outcome_year_2, draw_exposure, probability_a, probability_b,
+        exposure_a = "year_1_hit", exposure_b = "year_2_hit"
+      ),
       cc_variance = cc_variance_one_draw(y_draw, prepared, denom = N)
     )
   }, numeric(2)))
