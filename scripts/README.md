@@ -1,4 +1,44 @@
-# Panel D scripts
+# Simulation scripts
+
+## `neyman_jackknife_cycle.R`
+
+Implements the cycle-graph DGP from Section 7.1 / Table 1 of
+[Park and Wager (2026), Neyman Jackknife](https://arxiv.org/pdf/2604.24017).
+The reusable functions generate a fixed finite population, draw assignments,
+and evaluate our existing CC estimator. Source the package's `R/*.R` files
+(or load `ccvariance`) before calling `run_cycle_cc()` interactively.
+
+Run from the package root:
+
+```bash
+Rscript scripts/neyman_jackknife_cycle.R
+```
+
+Defaults are `n = 100,500,1000` and 5,000 treatment draws per size. The script
+saves `neyman-jackknife-cycle-cc.csv` and the actual fixed populations in
+`neyman-jackknife-cycle-populations.rds` for later comparisons. Options use
+`--name value` pairs: `--n` (comma-separated sizes), `--draws`,
+`--population_seed`, `--assignment_seed`, `--chunk_size`, `--output_file`,
+and `--population_file`.
+
+Here exposure is the product of the two neighbors' assignments, excluding
+own treatment. Covariates and outcome noise are drawn once per population.
+Joint exposure probabilities are exact, including structural zeros. CC uses
+signed, unscaled outcomes with denominator `n`. The summary includes exact
+randomization variance, simulated HT variance, mean CC, its Monte Carlo
+standard error, variance ratios, and normal-interval coverage. `expected_cc`
+is also calculated exactly from the fixed potential outcomes.
+
+The paper does not specify the realized covariates/noise or their RNG seed;
+new populations reproduce its DGP but need not match its numerical Table 1
+entries. `make_cycle_population()` accepts supplied `x` and `epsilon` vectors
+if the authors' inputs become available. Each size uses the same population
+seed independently; populations are not assumed to be nested. The reported
+HMS baseline is trace-optimal, so it should not be labeled as our CC estimator.
+This file implements the cycle setting; the switchback setting uses a different
+DGP and a Hájek estimator.
+
+## Panel D scripts
 
 Created: 2026-08-31.
 
