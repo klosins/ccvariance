@@ -4,3 +4,6 @@
 .Rproj.user/
 .DS_Store
 *.Rproj
+docs/*
+ccvariance_*.tar.gz
+!docs/audit.md

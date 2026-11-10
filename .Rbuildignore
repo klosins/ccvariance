@@ -1,0 +1,9 @@
+^\.agents$
+^\.aws$
+^\.codex$
+^readme_code$
+^docs$
+^scripts$
+^neyman-jackknife-cycle-.*$
+^panel-d-monte-carlo-.*$
+^ccvariance_.*\.tar\.gz$

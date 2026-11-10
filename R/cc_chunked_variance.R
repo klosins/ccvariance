@@ -1,8 +1,5 @@
-# Fast chunked evaluation of the connected-components variance formula.
-#
-# This file contains the simulation-oriented version of the paper's formula.
-# It is deliberately separate from `cc_variance_one_draw()`, which is the
-# simple one-draw reference implementation used for auditing.
+# Chunked evaluation of the connected-components variance formula over many
+# draws at once. `cc_variance_one_draw()` evaluates the same formula for one draw.
 
 #' Observable-pair weights in the CC estimator
 #'
@@ -13,7 +10,7 @@
 #' `Q_kl = (v_kl + s_kl) / pi_kl` when `pi_kl > 0`, and `Q_kl = 0` otherwise.
 #'
 #' `Q` is fixed by the design probabilities, so it is computed once before a
-#' Monte Carlo simulation. It is a dense K-by-K matrix and can be large.
+#' Monte Carlo simulation. It is a dense K-by-K matrix.
 #'
 #' @param prepared A list returned by [prepare_cc_estimator()].
 #'
@@ -46,8 +43,8 @@ cc_observable_pair_weights <- function(prepared) {
 #' `Vhat_CC[d] = denom^-2 sum_{k,l} Y[k,d] Q[k,l] Y[l,d]`.
 #'
 #' The matrix expression `colSums(Y * (Q %*% Y)) / denom^2` is exactly the
-#' same sum, evaluated for all D draws together. It does not rebuild the joint
-#' unobservability graph, components, slack matrix, or CC weights.
+#' same sum, evaluated for all D draws together, reusing the precomputed joint
+#' unobservability graph, components, slack matrix, and CC weights.
 #'
 #' @param observed_outcomes Numeric K-by-D matrix. Column `d` is the realized
 #'   vector `W_k Y_k` for draw `d`.
@@ -59,10 +56,10 @@ cc_observable_pair_weights <- function(prepared) {
 #' @return A numeric vector of D CC variance estimates, one per input column.
 #' @export
 cc_variance_chunked <- function(observed_outcomes, observable_pair_weights, denom) {
-  if (!is.matrix(observed_outcomes) || !is.numeric(observed_outcomes) || anyNA(observed_outcomes)) {
+  if (!is.matrix(observed_outcomes) || !is.numeric(observed_outcomes) || any(!is.finite(observed_outcomes))) {
     stop("`observed_outcomes` must be a numeric K-by-D matrix with no missing values.", call. = FALSE)
   }
-  if (!is.matrix(observable_pair_weights) || !is.numeric(observable_pair_weights) || anyNA(observable_pair_weights)) {
+  if (!is.matrix(observable_pair_weights) || !is.numeric(observable_pair_weights) || any(!is.finite(observable_pair_weights))) {
     stop("`observable_pair_weights` must be a numeric K-by-K matrix with no missing values.", call. = FALSE)
   }
   if (nrow(observable_pair_weights) != ncol(observable_pair_weights)) {
@@ -71,7 +68,7 @@ cc_variance_chunked <- function(observed_outcomes, observable_pair_weights, deno
   if (nrow(observed_outcomes) != nrow(observable_pair_weights)) {
     stop("Rows of `observed_outcomes` must match `observable_pair_weights`.", call. = FALSE)
   }
-  if (!is.numeric(denom) || length(denom) != 1L || is.na(denom) || denom <= 0) {
+  if (!is.numeric(denom) || length(denom) != 1L || !is.finite(denom) || denom <= 0) {
     stop("`denom` must be one positive number.", call. = FALSE)
   }
 

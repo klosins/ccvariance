@@ -36,7 +36,7 @@ hajek_ate <- function(outcome, exposure, probability_a, probability_b, exposure_
     weight_a <- (exposure == exposure_a) / probability_a
     weight_b <- (exposure == exposure_b) / probability_b
     if (sum(weight_a) == 0 || sum(weight_b) == 0) {
-      stop("Neither Hájek exposure mean can be computed when its realized weighted count is zero.", call. = FALSE)
+      stop("Neither H\u00e1jek exposure mean can be computed when its realized weighted count is zero.", call. = FALSE)
     }
     sum(weight_a * outcome) / sum(weight_a) - sum(weight_b * outcome) / sum(weight_b)
   })

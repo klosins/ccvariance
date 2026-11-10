@@ -7,8 +7,7 @@
 #' @inheritParams joint_unobservability_graph
 #'
 #' @return A named list containing the paper's graph, its components, `V`, `S`,
-#'   and the final CC weight matrix `V + S`. Short names are retained only as
-#'   compatibility aliases.
+#'   and the final CC weight matrix `V + S`.
 #' @export
 prepare_cc_estimator <- function(EZZ, tol = 0) {
   .validate_ezz(EZZ)

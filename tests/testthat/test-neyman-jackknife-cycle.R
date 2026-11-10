@@ -1,4 +1,4 @@
-source(file.path(package_root, "scripts", "neyman_jackknife_cycle.R"))
+source(testthat::test_path("scripts", "neyman_jackknife_cycle.R"), local = TRUE)
 
 test_that("cycle probabilities and CC expectation agree with exhaustive randomization", {
   # Include n=4: opposite units have identical exposure neighborhoods.

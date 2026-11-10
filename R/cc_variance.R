@@ -16,11 +16,11 @@ cc_variance_one_draw <- function(
     stop("`prepared` must be a list returned by `prepare_cc_estimator()`.", call. = FALSE)
   }
 
-  if (!is.numeric(y_obs) || anyNA(y_obs) || length(y_obs) != nrow(prepared$joint_probabilities)) {
+  if (!is.numeric(y_obs) || any(!is.finite(y_obs)) || length(y_obs) != nrow(prepared$joint_probabilities)) {
     stop("`y_obs` must be a numeric length-K vector with no missing values.", call. = FALSE)
   }
 
-  if (!is.numeric(denom) || length(denom) != 1L || is.na(denom) || denom <= 0) {
+  if (!is.numeric(denom) || length(denom) != 1L || !is.finite(denom) || denom <= 0) {
     stop("`denom` must be one positive number.", call. = FALSE)
   }
 
@@ -54,7 +54,7 @@ cc_variance_from_ezz <- function(y_obs, EZZ, denom = nrow(EZZ), components = NUL
   .validate_tol(tol)
 
   K <- nrow(EZZ)
-  if (!is.numeric(y_obs) || anyNA(y_obs) || length(y_obs) != K) {
+  if (!is.numeric(y_obs) || any(!is.finite(y_obs)) || length(y_obs) != K) {
     stop("`y_obs` must be a numeric length-K vector with no missing values.", call. = FALSE)
   }
 
@@ -63,6 +63,10 @@ cc_variance_from_ezz <- function(y_obs, EZZ, denom = nrow(EZZ), components = NUL
   } else {
     components <- .normalize_components(components, K)
     prepared <- prepare_cc_estimator(EZZ, tol = tol)
+    zeros <- prepared$joint_unobservability_graph
+    if (any(outer(components, components, "!=")[zeros])) {
+      stop("`components` must not split jointly unobservable pairs.", call. = FALSE)
+    }
     prepared$components <- components
     prepared$n_components <- .component_count(components)
     prepared$slack_matrix <- cc_slack_matrix(components)

@@ -11,7 +11,16 @@ Description: Minimal, transparent implementations of the connected components
 License: MIT + file LICENSE
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
-RoxygenNote: 7.3.2
+RoxygenNote: 7.3.3
+Imports:
+    stats
 Suggests:
-    testthat (>= 3.0.0)
+    testthat (>= 3.0.0),
+    generics,
+    broom,
+    lmtest,
+    Matrix,
+    modelsummary,
+    knitr,
+    rmarkdown
 Config/testthat/edition: 3
