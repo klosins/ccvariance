@@ -50,7 +50,7 @@ test_that("variance APIs reject invalid outcomes, denominators, and components",
   expect_error(cc_variance_chunked(matrix(1:4, 4), 1, 2), "observable_pair_weights")
   expect_error(cc_variance_chunked(matrix(1:4, 4), matrix(0, 4, 3), 2), "square")
   expect_error(cc_variance_chunked(matrix(1:3, 3), Q, 2), "Rows")
-  expect_error(cc_ate_variance(1:3, matrix(.5, 3, 3)), "even")
+  expect_error(cc_two_exposure_variance(1:3, matrix(.5, 3, 3)), "even")
   expect_error(cc_variance_from_ezz(1:4, EZZ, components = c(1, 2, 3, 4)), "must not split")
   expect_error(cc_variance_from_ezz(1:4, EZZ, components = 1:3), "length-K")
 })
@@ -83,23 +83,20 @@ test_that("observed treatment must agree with the design and outcomes must be fi
   data <- toy_panel(); data$y <- seq_len(nrow(data))
   design <- cc_design(data, hit ~ year | storm, unit = "county")
   bad <- data; bad$other <- bad$hit
-  expect_error(cc_estimate(y ~ other, bad, design), "match")
-  bad <- data; bad$y[1] <- Inf
-  expect_error(cc_estimate(y ~ hit, bad, design), "numeric")
+  expect_error(cc_estimate(lm(y ~ 0 + other, bad), design), "must enter the regression")
   # Counties 1 and 5 always have the same exposure.
   bad <- data; bad$hit[bad$county == 5 & bad$year == 1] <- 1 - bad$hit[bad$county == 1 & bad$year == 1]
-  expect_error(cc_estimate(y ~ hit, bad, design), "impossible")
+  expect_error(cc_estimate(lm(y ~ 0 + hit, bad), design), "impossible")
   ref <- bernoulli_reference(rep(.5, 4))
   all_treated <- data.frame(id = letters[1:4], d = 1, y = 1:4)
-  expect_no_error(suppressWarnings(cc_estimate(y ~ d, all_treated, ref$design, "ht")))
-  expect_error(cc_estimate(y ~ d, all_treated, ref$design), "weighted count")
-  expect_error(cc_estimate(y ~ d, all_treated, ref$design, "ols"), "at least one")
+  expect_no_error(suppressWarnings(cc_estimate(lm(y ~ 0 + d, all_treated), ref$design, "ht")))
+  expect_error(cc_estimate(lm(y ~ 0 + d, all_treated), ref$design), "weighted count")
 })
 
 test_that("confidence intervals and summaries use the same negative variance convention", {
   data <- toy_panel(); data$y <- seq_len(nrow(data))
   design <- cc_design(data, hit ~ year | storm, unit = "county")
-  fit <- cc_estimate(y ~ hit, data, design)
+  fit <- cc_estimate(lm(y ~ 0 + hit, data), design)
   fit$vcov[,] <- NA
   expect_true(is.na(summary(fit)$coefficients[1, 2]))
   expect_true(all(is.na(confint(fit))))
@@ -107,7 +104,6 @@ test_that("confidence intervals and summaries use the same negative variance con
   for (level in list(0, 1, Inf, NA_real_, c(.8, .9))) {
     expect_error(confint(fit, level = level), "Confidence level")
   }
-  expect_error(vcovCC(list()), "cc_estimate")
 })
 
 test_that("simulation and two-exposure estimators reject malformed inputs", {
@@ -117,13 +113,13 @@ test_that("simulation and two-exposure estimators reject malformed inputs", {
   expect_error(simulate_storms(max_radius = -1), "integer")
   expect_error(simulate_storms(sd = -1), "sd")
   expect_error(simulate_storms(tau = Inf), "tau")
-  expect_error(ht_ate(numeric(), numeric(), numeric(), numeric(), 1, 0), "outcome")
-  expect_error(ht_ate(c(1, Inf), c(1, 0), c(.5, .5), c(.5, .5), 1, 0), "outcome")
-  expect_error(ht_ate(1:2, 1, c(.5, .5), c(.5, .5), 1, 0), "exposure")
-  expect_error(ht_ate(1:2, c(1, 0), .5, c(.5, .5), 1, 0), "probability")
-  expect_error(ht_ate(1:2, c(1, 0), c(.5, 0), c(.5, .5), 1, 0), "probability")
-  expect_error(ht_ate(1:2, c(1, 0), c(.5, .5), c(.5, .5), 1, 1), "distinct")
-  expect_error(ht_ate(1:2, c(1, 0), c(.8, .8), c(.8, .8), 1, 0), "sum")
+  expect_error(ht_estimate(numeric(), numeric(), numeric(), numeric(), 1, 0), "outcome")
+  expect_error(ht_estimate(c(1, Inf), c(1, 0), c(.5, .5), c(.5, .5), 1, 0), "outcome")
+  expect_error(ht_estimate(1:2, 1, c(.5, .5), c(.5, .5), 1, 0), "exposure")
+  expect_error(ht_estimate(1:2, c(1, 0), .5, c(.5, .5), 1, 0), "probability")
+  expect_error(ht_estimate(1:2, c(1, 0), c(.5, 0), c(.5, .5), 1, 0), "probability")
+  expect_error(ht_estimate(1:2, c(1, 0), c(.5, .5), c(.5, .5), 1, 1), "distinct")
+  expect_error(ht_estimate(1:2, c(1, 0), c(.8, .8), c(.8, .8), 1, 0), "sum")
 })
 
 test_that("negative variance draws warn and retain the raw variance", {
@@ -131,9 +127,9 @@ test_that("negative variance draws warn and retain the raw variance", {
   mass <- (1:16)^2 / sum((1:16)^2)
   P <- crossprod(D, D * mass)
   dimnames(P) <- list(letters[1:4], letters[1:4])
-  design <- cc_design(probs = P, unit = "id")
+  design <- cc_design(probs = P, unit = "id", treatment = "d")
   data <- data.frame(id = letters[1:4], d = 0, y = c(.24, .33, .76, .51))
-  expect_warning(fit <- cc_estimate(y ~ d, data, design, "ht"), "negative")
+  expect_warning(fit <- cc_estimate(lm(y ~ 0 + d, data), design, "ht"), "negative")
   expect_lt(fit$cc_variance, 0)
   expect_true(is.na(vcov(fit)[1, 1]))
   expect_true(is.na(summary(fit)$coefficients[1, 2]))

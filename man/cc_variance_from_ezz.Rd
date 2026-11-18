@@ -13,7 +13,7 @@ cc_variance_from_ezz(y_obs, EZZ, denom = nrow(EZZ), components = NULL, tol = 0)
 
 \item{denom}{Denominator in the Horvitz-Thompson estimand. By default this is
 \code{K = nrow(EZZ)}, which matches the paper's finite-population mean setup.
-For a two-exposure ATE encoded with signed, unscaled outcomes, use \code{N = K/2}.}
+For a two-exposure contrast encoded with signed, unscaled outcomes, use \code{N = K/2}.}
 
 \item{components}{Optional precomputed component memberships.}
 

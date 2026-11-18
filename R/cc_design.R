@@ -6,13 +6,23 @@
 #' of joint treatment probabilities over unit-periods, with marginal
 #' probabilities on the diagonal.
 #'
-#' 1. **Permutation formula**, `treatment ~ period | group`. Each `group` (for
-#'    example a storm) has a fixed footprint: the units it treats in `data`.
-#'    The design shuffles the observed periods across groups, so every period
-#'    keeps its number of groups. A unit-period is treated when any group
-#'    assigned to that period covers the unit. A unit-period covered by
-#'    several groups lists them separated by `;`, e.g. `"storm_3;storm_5"`.
-#'    `P` is computed exactly over all shuffles, with no simulation error.
+#' 1. **Permutation formula**, `treatment ~ across | together`. The right-hand
+#'    side says what the shuffle moves things across; the part after `|` says
+#'    what moves as one piece. `P` is computed exactly over all shuffles, with
+#'    no simulation error.
+#'    * `treatment ~ period | group`: each `group` (for example a storm) has a
+#'      fixed footprint, the units it treats in `data`. The observed periods
+#'      are shuffled across groups, so every period keeps its number of
+#'      groups. A unit-period is treated when any group assigned to that
+#'      period covers the unit. A unit-period covered by several groups lists
+#'      them separated by `;`, e.g. `"storm_3;storm_5"`.
+#'    * `treatment ~ 1`: the observed treatment labels are shuffled across
+#'      rows, as in a completely randomised trial. The number treated is held
+#'      at its observed value.
+#'    * `treatment ~ 1 | cluster`: labels are shuffled across clusters, and a
+#'      cluster's rows are treated together.
+#'    * `within` restricts the last two to shuffles inside each stratum, as in
+#'      a stratified or matched-pair trial.
 #' 2. **Simulated draws**, `draws`. A long data frame with one row per
 #'    unit-period per draw and columns `draw`, `unit`, `period`, and
 #'    `treatment`. Unit-periods absent from a draw count as untreated in it.
@@ -23,11 +33,14 @@
 #' From `P` the design builds the 2N-by-2N joint probability matrix over
 #' treated and untreated cells, e.g. `Pr(D_i = 1, D_j = 0) = P_ii - P_ij`, and
 #' prepares the CC estimator with [prepare_cc_estimator()]. Unit-periods that
-#' are treated with probability 0 or 1 lack overlap and are dropped with a
-#' warning. The target population is the retained unit-periods.
+#' are treated with probability 0 or 1 have no assignment variation. They are
+#' dropped from the design with a warning. Regressions may still include
+#' them: [vcovCC()] holds their treatment fixed.
 #'
 #' @param data Panel data frame. Required for the permutation formula.
-#' @param formula Permutation formula `treatment ~ period | group`.
+#' @param formula Permutation formula (see Details).
+#' @param within Name of a stratum column. Labels are shuffled only within
+#'   strata. For `treatment ~ 1` and `treatment ~ 1 | cluster`.
 #' @param draws Long data frame of simulated assignments (see Details).
 #' @param probs Matrix of joint treatment probabilities `P`.
 #' @param unit Name of the unit column.
@@ -46,6 +59,7 @@ cc_design <- function(
   unit,
   period = NULL,
   treatment = NULL,
+  within = NULL,
   tol = 0
 ) {
   if (missing(unit) || !is.character(unit) || length(unit) != 1L || is.na(unit) || !nzchar(unit)) {
@@ -66,8 +80,15 @@ cc_design <- function(
   if (!is.null(formula)) {
     f <- .parse_design_formula(formula)
     treatment <- f$treatment
-    period <- f$period
-    counts <- .permutation_counts(data, unit, period, treatment, f$group)
+    if (is.null(f$period)) {
+      counts <- .label_counts(data, unit, period, treatment, f$group, within)
+    } else {
+      if (!is.null(within)) {
+        stop("`within` is only for `treatment ~ 1` and `treatment ~ 1 | cluster`.", call. = FALSE)
+      }
+      period <- f$period
+      counts <- .permutation_counts(data, unit, period, treatment, f$group)
+    }
     type <- "permutation"
   } else if (!is.null(draws)) {
     counts <- .draws_counts(draws, unit, period, treatment)
@@ -86,22 +107,92 @@ print.cc_design <- function(x, ...) {
   cat("Input:       ", x$type,
       if (x$type == "draws") paste0(" (", x$n_draws, " draws)"), "\n", sep = "")
   cat("Unit-periods: ", length(x$keys), " used, ", length(x$dropped),
-      " dropped (treated with probability 0 or 1)\n", sep = "")
+      " held fixed (treated with probability 0 or 1)\n", sep = "")
   cat("CC components:", x$prepared$n_components, "\n")
   invisible(x)
 }
 
 .parse_design_formula <- function(formula) {
-  rhs <- if (inherits(formula, "formula") && length(formula) == 3L) formula[[3L]]
-  if (is.null(rhs) || !is.call(rhs) || !identical(rhs[[1L]], as.name("|")) ||
-      !is.name(formula[[2L]]) || !is.name(rhs[[2L]]) || !is.name(rhs[[3L]])) {
-    stop("`formula` must look like `treatment ~ period | group`.", call. = FALSE)
+  ok <- inherits(formula, "formula") && length(formula) == 3L && is.name(formula[[2L]])
+  rhs <- if (ok) formula[[3L]]
+  group <- NULL
+  if (is.call(rhs) && identical(rhs[[1L]], as.name("|"))) {
+    group <- rhs[[3L]]
+    rhs <- rhs[[2L]]
+  }
+  one <- identical(rhs, 1)
+  if (!ok || !(one || is.name(rhs)) || !(is.null(group) || is.name(group)) ||
+      (!one && is.null(group))) {
+    stop("`formula` must look like `treatment ~ period | group`, `treatment ~ 1`, ",
+         "or `treatment ~ 1 | cluster`.", call. = FALSE)
   }
   list(
     treatment = as.character(formula[[2L]]),
-    period = as.character(rhs[[2L]]),
-    group = as.character(rhs[[3L]])
+    period = if (!one) as.character(rhs),
+    group = if (!is.null(group)) as.character(group)
   )
+}
+
+# Label permutation: within each stratum, the observed number of treated
+# clusters is reassigned uniformly at random among its clusters. A cluster is
+# a single row unless `cluster` is given. With G clusters and m treated in a
+# stratum, a cluster is treated with probability m / G and two clusters both
+# with m (m - 1) / (G (G - 1)); strata are independent.
+.label_counts <- function(data, unit, period, treatment, cluster, within) {
+  .check_columns(data, c(unit, period, treatment, cluster, within))
+  hit <- .as_binary(data[[treatment]], treatment)
+  keys <- .make_keys(data, unit, period)
+  if (anyDuplicated(keys)) {
+    stop("`data` must have one row per unit-period.", call. = FALSE)
+  }
+  N <- length(keys)
+  cl <- if (is.null(cluster)) seq_len(N) else match(data[[cluster]], unique(data[[cluster]]))
+  st <- if (is.null(within)) rep(1L, N) else match(data[[within]], unique(data[[within]]))
+  if (anyNA(cl) || anyNA(st)) {
+    stop("Cluster and stratum identifiers must not be missing.", call. = FALSE)
+  }
+  first <- !duplicated(cl)
+  if (any(hit != hit[first][cl])) {
+    stop("Every row of a `", cluster, "` must have the same treatment.", call. = FALSE)
+  }
+  if (any(st != st[first][cl])) {
+    stop("Each `", cluster, "` must sit in a single `", within, "`.", call. = FALSE)
+  }
+  cl_stratum <- st[first]
+  cl_hit <- hit[first]
+  G <- tabulate(cl_stratum)[st]
+  m <- as.integer(tapply(cl_hit, cl_stratum, sum))[st]
+
+  same_cluster <- outer(cl, cl, "==")
+  same_stratum <- outer(st, st, "==")
+  Gi <- matrix(G, N, N)
+  mi <- matrix(m, N, N)
+  Gj <- t(Gi)
+  mj <- t(mi)
+  P <- (mi / Gi) * (mj / Gj)
+  pair <- same_stratum & !same_cluster
+  P[pair] <- (mi * (mi - 1) / (Gi * (Gi - 1)))[pair]
+  P[same_cluster] <- (mi / Gi)[same_cluster]
+  dimnames(P) <- list(keys, keys)
+
+  # Impossible events from the integer counts.
+  zero11 <- ifelse(same_cluster, mi == 0, ifelse(same_stratum, mi < 2, mi == 0 | mj == 0))
+  zero10 <- ifelse(same_cluster, TRUE,
+                   ifelse(same_stratum, mi == 0 | mi == Gi, mi == 0 | mj == Gj))
+  zero00 <- ifelse(same_cluster, mi == Gi,
+                   ifelse(same_stratum, Gi - mi < 2, mi == Gi | mj == Gj))
+  zeros <- rbind(cbind(zero11, zero10), cbind(t(zero10), zero00))
+
+  members <- split(seq_along(cl_stratum), cl_stratum)
+  sampler <- function(B) {
+    t(replicate(B, {
+      new <- cl_hit
+      # Index into the stratum so a one-cluster stratum is not read as 1:n.
+      for (g in members) new[g] <- cl_hit[g][sample.int(length(g))]
+      as.integer(new[cl])
+    }))
+  }
+  list(counts = P, R = 1, zeros = zeros, sampler = sampler)
 }
 
 .check_columns <- function(data, columns, what = "data") {
@@ -235,7 +326,19 @@ print.cc_design <- function(x, ...) {
   zero00 <- (same & n_i > rest) |
     (!same & (n_i > S - mi | n_j > S - mj | n_i + n_j > S - shared))
   zeros <- rbind(cbind(zero11, zero10), cbind(t(zero10), zero00))
-  list(counts = P, R = 1, zeros = zeros)
+
+  # One assignment: shuffle groups across the period slots, then a cell is
+  # treated when a group landing in its period covers its unit.
+  slot_period <- rep(seq_along(periods), slots)
+  sampler <- function(B) {
+    t(replicate(B, {
+      landed <- slot_period[sample.int(S)]
+      covered <- matrix(0, length(periods), length(units))
+      covered[sort(unique(landed)), ] <- rowsum(footprint, landed)
+      as.integer(covered[cbind(cell_period, cell_unit)] > 0)
+    }))
+  }
+  list(counts = P, R = 1, zeros = zeros, sampler = sampler)
 }
 
 .draws_counts <- function(draws, unit, period, treatment) {
@@ -256,7 +359,12 @@ print.cc_design <- function(x, ...) {
   D <- matrix(0, length(draw_ids), length(keys), dimnames = list(NULL, keys))
   on <- hit == 1
   D[cbind(match(draws$draw[on], draw_ids), match(keys_all[on], keys))] <- 1
-  list(counts = crossprod(D), R = length(draw_ids))
+  # With supplied draws, the draws themselves are the assignment distribution.
+  sampler <- function(B) {
+    if (is.null(B) || B >= nrow(D)) return(structure(D, exhaustive = TRUE))
+    D[sample.int(nrow(D), B), , drop = FALSE]
+  }
+  list(counts = crossprod(D), R = length(draw_ids), sampler = sampler)
 }
 
 .probs_counts <- function(probs) {
@@ -290,9 +398,10 @@ print.cc_design <- function(x, ...) {
   n <- diag(C)
   keep <- n > 0 & n < R
   dropped <- rownames(C)[!keep]
+  dropped_probability <- stats::setNames(n[!keep] / R, dropped)
   if (length(dropped) > 0L) {
-    warning(length(dropped), " unit-period(s) are treated with probability 0 or 1 ",
-            "and are dropped.", call. = FALSE)
+    warning(length(dropped), " unit-period(s) are treated with probability 0 or 1. ",
+            "They are dropped from the design and held fixed in regressions.", call. = FALSE)
   }
   if (!any(keep)) {
     stop("The design has no unit-periods with treatment probability strictly between 0 and 1.",
@@ -323,7 +432,14 @@ print.cc_design <- function(x, ...) {
     list(
       keys = rownames(C),
       dropped = dropped,
+      dropped_probability = dropped_probability,
       probability = n / R,
+      # B-by-N matrix of assignments drawn from the design; NULL when the
+      # design is only a probability matrix.
+      redraw = if (!is.null(counts$sampler)) function(B) {
+        draws <- counts$sampler(B)
+        structure(draws[, keep, drop = FALSE], exhaustive = attr(draws, "exhaustive"))
+      },
       prepared = prepare_cc_estimator(EZZ, tol = tol),
       unit = unit,
       period = period,
@@ -333,4 +449,26 @@ print.cc_design <- function(x, ...) {
     ),
     class = "cc_design"
   )
+}
+
+#' Treatment probabilities from a design
+#'
+#' Returns each row's probability of treatment under the design, for adding to
+#' a regression as a control. With the propensity among the controls, the
+#' treatment coefficient is a weighted average of unit-level effects and is
+#' zero when no unit has an effect.
+#'
+#' @param design A [cc_design()] object.
+#' @param data Data frame with the design's unit and period columns.
+#'
+#' @return A numeric vector with one entry per row of `data`; `NA` for rows
+#'   the design was not built from.
+#' @export
+cc_propensity <- function(design, data) {
+  if (!inherits(design, "cc_design")) {
+    stop("`design` must be created by `cc_design()`.", call. = FALSE)
+  }
+  .check_columns(data, c(design$unit, design$period))
+  keys <- .make_keys(data, design$unit, design$period)
+  unname(c(design$probability, design$dropped_probability)[keys])
 }

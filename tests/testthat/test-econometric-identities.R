@@ -8,9 +8,9 @@ test_that("unequal-probability HT is unbiased and its variance slack is exact", 
     d <- ref$D[r, ]
     y <- y0 + d * tau
     data <- data.frame(id = letters[1:4], d = d, y = y)
-    fit <- suppressWarnings(cc_estimate(y ~ d, data, ref$design, "ht"))
-    estimates[r] <- unname(coef(fit))
-    variances[r] <- vcov(fit)[1, 1]
+    estimates[r] <- ht_estimate(y, d, p, 1 - p, 1, 0)
+    variances[r] <- cc_two_exposure_variance(c(d * y, -(1 - d) * y),
+                                             ref$design$prepared$joint_probabilities)
     expect_equal(variances[r], scalar_cc_reference(y, d, p, "ht",
       ref$design$prepared$joint_probabilities, rep(1:4, 2)))
   }
@@ -22,39 +22,39 @@ test_that("unequal-probability HT is unbiased and its variance slack is exact", 
   expect_equal(sum(ref$mass * variances) - true_variance, slack)
 })
 
-test_that("all frontend variance scores match the scalar estimating equations", {
+test_that("Hajek variance scores match the scalar estimating equations", {
   p <- c(.2, .4, .6, .8)
   ref <- bernoulli_reference(p)
   for (r in which(rowSums(ref$D) > 0 & rowSums(ref$D) < 4)) {
     d <- ref$D[r, ]
     y <- c(2, -1, 4, 7) + d * c(1, 3, -2, 4)
     data <- data.frame(id = letters[1:4], d = d, y = y)
-    for (estimator in c("hajek", "ols")) {
-      fit <- suppressWarnings(cc_estimate(y ~ d, data, ref$design, estimator))
+    for (estimator in "hajek") {
+      fit <- suppressWarnings(cc_estimate(lm(y ~ 0 + d, data), ref$design, estimator))
       expect_equal(vcov(fit)[1, 1], scalar_cc_reference(y, d, p, estimator,
         ref$design$prepared$joint_probabilities, rep(1:4, 2)))
-      weights <- if (estimator == "hajek") ifelse(d == 1, 1 / p, 1 / (1 - p)) else rep(1, 4)
+      weights <- ifelse(d == 1, 1 / p, 1 / (1 - p))
       expect_equal(unname(coef(fit)), unname(coef(lm(y ~ d, weights = weights))[2]))
       shifted <- transform(data, y = y + 100)
-      fit_shift <- suppressWarnings(cc_estimate(y ~ d, shifted, ref$design, estimator))
+      fit_shift <- suppressWarnings(cc_estimate(lm(y ~ 0 + d, shifted), ref$design, estimator))
       expect_equal(coef(fit_shift), coef(fit))
       expect_equal(vcov(fit_shift), vcov(fit))
     }
   }
 })
 
-test_that("complete randomization reduces to the Neyman variance for all estimators", {
+test_that("complete randomization reduces to the Neyman variance for both estimators", {
   D <- t(combn(6, 3, function(i) as.integer(1:6 %in% i)))
   P <- crossprod(D) / nrow(D)
   dimnames(P) <- list(letters[1:6], letters[1:6])
-  design <- cc_design(probs = P, unit = "id")
+  design <- cc_design(probs = P, unit = "id", treatment = "d")
   for (r in seq_len(nrow(D))) {
     d <- D[r, ]
     y <- c(2, 4, 1, 5, 7, -2) + d * c(1, 0, -1, 3, 2, 4)
     data <- data.frame(id = letters[1:6], d = d, y = y)
     neyman <- var(y[d == 1]) / 3 + var(y[d == 0]) / 3
-    for (estimator in c("ht", "hajek", "ols")) {
-      fit <- cc_estimate(y ~ d, data, design, estimator)
+    for (estimator in c("ht", "hajek")) {
+      fit <- cc_estimate(lm(y ~ d, data), design, estimator)
       expect_equal(unname(coef(fit)), mean(y[d == 1]) - mean(y[d == 0]))
       expect_equal(vcov(fit)[1, 1], neyman)
     }
@@ -80,10 +80,10 @@ test_that("row order and outcome scale preserve the expected fit transformations
   data <- toy_panel()
   data$y <- seq_len(nrow(data))^2
   design <- cc_design(data, hit ~ year | storm, unit = "county")
-  for (estimator in c("ht", "hajek", "ols")) {
-    fit <- cc_estimate(y ~ hit, data, design, estimator)
-    reversed <- cc_estimate(y ~ hit, data[nrow(data):1, ], design, estimator)
-    scaled <- cc_estimate(y ~ hit, transform(data, y = -3 * y), design, estimator)
+  for (estimator in c("ht", "hajek")) {
+    fit <- cc_estimate(lm(y ~ 0 + hit, data), design, estimator)
+    reversed <- cc_estimate(lm(y ~ 0 + hit, data[nrow(data):1, ]), design, estimator)
+    scaled <- cc_estimate(lm(y ~ 0 + hit, transform(data, y = -3 * y)), design, estimator)
     expect_equal(coef(reversed), coef(fit))
     expect_equal(vcov(reversed), vcov(fit))
     expect_equal(coef(scaled), -3 * coef(fit))

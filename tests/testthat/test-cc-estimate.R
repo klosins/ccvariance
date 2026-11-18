@@ -2,36 +2,60 @@ set.seed(12345)
 
 panel <- simulate_storms(n_counties = 40, n_years = 12, storms_per_year = 3, tau = -2)
 design <- suppressWarnings(cc_design(panel, hit ~ year | storm, unit = "county"))
-fit_ht <- cc_estimate(employment ~ hit, data = panel, design = design, estimator = "ht")
-fit_hajek <- cc_estimate(employment ~ hit, data = panel, design = design)
-fit_ols <- cc_estimate(employment ~ hit, data = panel, design = design, estimator = "ols")
-
 used <- panel[match(design$keys, paste(panel$county, panel$year, sep = ":")), ]
-p <- design$probability
+p <- unname(design$probability)
+raw <- lm(employment ~ 0 + hit, used)
+fit_ht <- cc_estimate(raw, design, estimator = "ht")
+fit_hajek <- cc_estimate(raw, design)
+EZZ <- design$prepared$joint_probabilities
 
-test_that("point estimates match the backend estimators and lm", {
-  expect_equal(unname(coef(fit_ht)), ht_ate(used$employment, used$hit, p, 1 - p, 1, 0))
-  expect_equal(unname(coef(fit_hajek)), hajek_ate(used$employment, used$hit, p, 1 - p, 1, 0))
-  expect_equal(unname(coef(fit_ols)), unname(coef(lm(employment ~ hit, data = used))[2]))
-
-  # Hajek is WLS with inverse probability of the observed arm.
+test_that("the estimate is the predicted effect plus weighted residuals", {
+  e <- resid(raw)
+  expect_equal(unname(coef(fit_ht)), coef(raw)[["hit"]] + ht_estimate(e, used$hit, p, 1 - p, 1, 0))
+  expect_equal(vcov(fit_ht)[1, 1],
+               cc_two_exposure_variance(c(used$hit * e, -(1 - used$hit) * e), EZZ))
+  # With no controls, Hajek is the plain Hajek estimator: WLS with inverse
+  # probability of the observed arm.
+  expect_equal(unname(coef(fit_hajek)), hajek_estimate(used$employment, used$hit, p, 1 - p, 1, 0))
   w <- ifelse(used$hit == 1, 1 / p, 1 / (1 - p))
   expect_equal(unname(coef(fit_hajek)), unname(coef(lm(employment ~ hit, data = used, weights = w))[2]))
 })
 
-test_that("HT variance equals the backend CC ATE variance", {
-  y_obs <- c(used$hit * used$employment, -(1 - used$hit) * used$employment)
-  expect_equal(
-    vcov(fit_ht)[1, 1],
-    cc_ate_variance(y_obs, design$prepared$joint_probabilities)
-  )
-})
+test_that("controls and fixed effects enter through the fit", {
+  skip_if_not_installed("fixest")
+  fit <- fixest::feols(employment ~ hit | county + year, used)
+  e <- resid(fit)
+  tau <- coef(fit)[["hit"]]
+  adj_ht <- cc_estimate(fit, design, "ht")
+  adj_hajek <- cc_estimate(fit, design)
+  expect_equal(unname(coef(adj_ht)), tau + ht_estimate(e, used$hit, p, 1 - p, 1, 0))
+  expect_equal(unname(coef(adj_hajek)), tau + hajek_estimate(e, used$hit, p, 1 - p, 1, 0))
+  expect_equal(vcov(adj_ht)[1, 1],
+               cc_two_exposure_variance(c(used$hit * e, -(1 - used$hit) * e), EZZ))
+  # Same answer from explicit dummies; HT is now as tight as Hajek.
+  dummies <- lm(employment ~ hit + factor(county) + factor(year), used)
+  expect_equal(coef(cc_estimate(dummies, design, "ht")), coef(adj_ht), tolerance = 1e-6)
+  expect_lt(vcov(adj_ht)[1, 1], 2 * vcov(adj_hajek)[1, 1])
+  expect_lt(abs(coef(adj_hajek) - (-2)), 3 * sqrt(vcov(adj_hajek)[1, 1]))
+  expect_lt(abs(coef(adj_ht) - (-2)), 3 * sqrt(vcov(adj_ht)[1, 1]))
 
-test_that("Hajek recovers tau and OLS picks up the coastal selection", {
-  se <- sqrt(vcov(fit_hajek)[1, 1])
-  expect_lt(abs(coef(fit_hajek) - (-2)), 3 * se)
-  # Coastal counties are hit more and have lower employment.
-  expect_lt(coef(fit_ols), -2 - 3 * sqrt(vcov(fit_ols)[1, 1]))
+  # With treatment interacted with a control, the predicted effect is averaged
+  # over rows.
+  used$x <- used$county / 40
+  inter <- lm(employment ~ hit * x, used)
+  b <- coef(inter)
+  expect_equal(unname(coef(suppressWarnings(cc_estimate(inter, design, "ht")))),
+               mean(b[["hit"]] + b[["hit:x"]] * used$x) +
+                 ht_estimate(resid(inter), used$hit, p, 1 - p, 1, 0))
+
+  # A regression on part of the design averages over its own rows.
+  half <- used[used$year <= 6, ]
+  part <- cc_estimate(lm(employment ~ hit, half), design, "ht")
+  expect_equal(nobs(part), nrow(half))
+  ph <- p[used$year <= 6]
+  half_fit <- lm(employment ~ hit, half)
+  expect_equal(unname(coef(part)),
+               coef(half_fit)[["hit"]] + ht_estimate(resid(half_fit), half$hit, ph, 1 - ph, 1, 0))
 })
 
 test_that("CC is exact for HT under the sharp null, and conservative otherwise", {
@@ -43,8 +67,12 @@ test_that("CC is exact for HT under the sharp null, and conservative otherwise",
     t(apply(toy_perms, 1, function(slots) {
       data <- toy_panel(slots)
       data$y <- y0 + tau * data$hit
-      fit <- cc_estimate(y ~ hit, data = data, design = design_toy, estimator = "ht")
-      c(coef(fit), vcov(fit))
+      i <- match(design_toy$keys, paste(data$county, data$year, sep = ":"))
+      y <- data$y[i]
+      d <- data$hit[i]
+      pt <- unname(design_toy$probability)
+      c(ht_estimate(y, d, pt, 1 - pt, 1, 0),
+        cc_two_exposure_variance(c(d * y, -(1 - d) * y), design_toy$prepared$joint_probabilities))
     }))
   }
 
@@ -72,7 +100,6 @@ test_that("methods return the estimate and its CC variance", {
   )
 
   expect_output(print(fit_ht), "Horvitz-Thompson")
-  expect_output(print(summary(fit_ols)), "OLS")
   expect_s3_class(summary(fit_hajek), "summary.cc_fit")
 })
 
@@ -94,35 +121,21 @@ test_that("broom, lmtest, and modelsummary work with cc_fit", {
 })
 
 test_that("cc_estimate rejects malformed inputs", {
-  # Formula
-  expect_error(cc_estimate(employment ~ hit + year, panel, design), "no covariates")
-  expect_error(cc_estimate(~ hit, panel, design), "no covariates")
-  expect_error(cc_estimate(jobs ~ hit, panel, design), "jobs")
-  expect_error(cc_estimate(employment ~ treated, panel, design), "treated")
-
-  # Design and estimator
-  expect_error(cc_estimate(employment ~ hit, panel, list()), "cc_design")
-  expect_error(cc_estimate(employment ~ hit, panel, design, estimator = "iv"))
-
-  # Data problems
-  bad <- panel
-  bad$hit[1] <- 0.5
-  expect_error(cc_estimate(employment ~ hit, bad, design), "binary")
-  bad <- panel
-  bad$employment[bad$hit == 1][1] <- NA
-  expect_error(cc_estimate(employment ~ hit, bad, design), "missing")
-  expect_error(cc_estimate(employment ~ hit, panel[-which(panel$hit == 1)[1], ], design),
-               "missing from `data`")
-  extra <- rbind(panel, transform(panel[1, ], county = 99))
-  expect_message(cc_estimate(employment ~ hit, extra, design), "not in the design")
-  expect_error(cc_estimate(employment ~ hit, rbind(panel, panel[1, ]), design), "one row")
+  expect_error(cc_estimate(employment ~ hit, design), "`lm` or `feols`")
+  expect_error(cc_estimate(raw, list()), "cc_design")
+  expect_error(cc_estimate(raw, design, estimator = "ols"))
+  extra <- rbind(used, transform(used[1, ], county = 99))
+  expect_error(cc_estimate(lm(employment ~ 0 + hit, extra), design), "not unit-periods of the design")
+  expect_error(cc_estimate(lm(employment ~ 0 + hit, rbind(used, used[1, ])), design), "one row")
+  expect_error(cc_estimate(lm(employment ~ 0 + year, used), design), "must enter the regression")
 })
 
 test_that("a negative CC variance gives NA standard errors, not zero or NaN", {
   set.seed(21)
   panel <- simulate_storms(n_counties = 15, n_years = 20, storms_per_year = 2)
   design <- suppressWarnings(cc_design(panel, hit ~ year | storm, unit = "county"))
-  expect_warning(fit <- cc_estimate(employment ~ hit, panel, design), "negative")
+  used <- panel[paste(panel$county, panel$year, sep = ":") %in% design$keys, ]
+  expect_warning(fit <- cc_estimate(lm(employment ~ 0 + hit, used), design), "negative")
 
   expect_lt(fit$cc_variance, 0)
   expect_true(is.na(vcov(fit)[1, 1]))
@@ -163,7 +176,7 @@ test_that("negative single-draw CC variances are noise around a conservative mea
     d <- integer(N)
     for (s in names(storm_year)) d[year == new_year[[s]] & county %in% footprint[[s]]] <- 1L
     y <- y0 - 2 * d
-    c(ht_ate(y, d, p, 1 - p, 1, 0),
+    c(ht_estimate(y, d, p, 1 - p, 1, 0),
       cc_variance_one_draw(c(d * y, -(1 - d) * y), design$prepared, denom = N))
   }))
   expect_gt(mean(draws[, 2] < 0), 0)

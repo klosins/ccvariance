@@ -6,18 +6,17 @@ bernoulli_reference <- function(p) {
   P <- outer(p, p)
   diag(P) <- p
   dimnames(P) <- list(letters[seq_along(p)], letters[seq_along(p)])
-  list(D = D, mass = mass, design = cc_design(probs = P, unit = "id"))
+  list(D = D, mass = mass, design = cc_design(probs = P, unit = "id", treatment = "d"))
 }
 
 scalar_cc_reference <- function(y, d, p, estimator, pi_joint, membership) {
   n <- length(y)
-  mu1 <- if (estimator == "hajek") weighted.mean(y[d == 1], 1 / p[d == 1]) else mean(y[d == 1])
-  mu0 <- if (estimator == "hajek") weighted.mean(y[d == 0], 1 / (1 - p[d == 0])) else mean(y[d == 0])
+  mu1 <- weighted.mean(y[d == 1], 1 / p[d == 1])
+  mu0 <- weighted.mean(y[d == 0], 1 / (1 - p[d == 0]))
   cells <- c(which(d == 1), n + which(d == 0))
   outcomes <- switch(estimator,
     ht = c(y, -y),
-    hajek = c(y - mu1, -(y - mu0)),
-    ols = c(n * p * (y - mu1) / sum(p), -n * (1 - p) * (y - mu0) / sum(1 - p)))
+    hajek = c(y - mu1, -(y - mu0)))
   marginals <- c(p, 1 - p)
   C <- length(unique(membership))
   total <- 0

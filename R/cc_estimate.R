@@ -1,31 +1,30 @@
-#' Estimate a treatment effect with a CC standard error
+#' Design-weighted treatment effect from a fitted regression
 #'
-#' Estimates the average effect of a binary treatment and its connected-
-#' components (CC) variance, using the same [cc_design()] for both. The
-#' design supplies each unit-period's treatment probability `pi_i` and the
-#' joint probabilities the CC variance needs.
+#' Estimates the average effect of a binary treatment over the regression's
+#' unit-periods whose treatment probability is strictly between 0 and 1. The regression supplies a prediction of each outcome with and
+#' without treatment; the design's treatment probabilities reweight what the
+#' regression leaves unexplained. The estimate is
 #'
-#' * `"hajek"` (default): inverse-probability weighted means, normalised
-#'   within each arm. Equal to `lm(y ~ d, weights = 1 / Pr(observed arm))`.
-#'   Its variance uses the CC formula on the linearised outcomes
-#'   `Y_i - mean_arm`.
+#' `mean(predicted effect) + weighted difference in residuals between arms`,
+#'
+#' the regression-adjusted (augmented inverse-probability weighted) estimator
+#' with known treatment probabilities. It is consistent for the unweighted
+#' average effect whether or not the regression is correctly specified,
+#' whereas the regression coefficient is a variance-weighted average.
+#'
+#' * `"hajek"` (default): the residual difference uses inverse-probability
+#'   weighted means, normalised within each arm.
 #' * `"ht"`: Horvitz-Thompson,
-#'   `(1/N) sum_i [D_i Y_i / pi_i - (1 - D_i) Y_i / (1 - pi_i)]`. Exactly
-#'   unbiased for the average treatment effect over the N unit-periods.
-#' * `"ols"`: the unweighted difference in means, equal to `lm(y ~ d)`. It
-#'   compares arm means weighted by `pi_i` and `1 - pi_i`. Its variance is the
-#'   CC formula on the linearised difference in means.
+#'   `(1/N) sum_i [D_i e_i / pi_i - (1 - D_i) e_i / (1 - pi_i)]`.
 #'
-#' CC estimates an upper bound on the design-based variance. For `"ht"` the
-#' bound is exact when effect totals are equal across connected components,
-#' including under the sharp null of no effect. For `"hajek"` and `"ols"` it
-#' applies to their linearisation around the arm means.
+#' The CC variance is computed on the residuals and does not account for the
+#' estimation of the regression coefficients, so it can be too small when the
+#' regression has many controls relative to observations. Weights in `fit`
+#' affect only the regression coefficients. For estimates with no regression
+#' adjustment, see [ht_estimate()] and [hajek_estimate()].
 #'
-#' @param formula `outcome ~ treatment`.
-#' @param data Panel data frame with the design's unit and period columns.
-#'   Rows outside the design (e.g. treated with probability 0 or 1) are dropped.
-#' @param design A [cc_design()] object.
-#' @param estimator One of `"hajek"` (default), `"ht"`, or `"ols"`.
+#' @inheritParams vcovCC
+#' @param estimator `"hajek"` (default) or `"ht"`.
 #'
 #' @importFrom stats confint nobs vcov
 #' @return A `cc_fit` object with methods for `coef()`, `vcov()`, `confint()`,
@@ -33,80 +32,37 @@
 #'   variance is stored in `cc_variance`. When it is negative, `vcov()` is
 #'   `NA`, so standard errors, tests, and intervals are `NA`.
 #' @export
-cc_estimate <- function(formula, data, design, estimator = c("hajek", "ht", "ols")) {
+cc_estimate <- function(fit, design, estimator = c("hajek", "ht"), data = NULL) {
   call <- match.call()
   estimator <- match.arg(estimator)
-  if (!inherits(design, "cc_design")) {
-    stop("`design` must be created by `cc_design()`.", call. = FALSE)
-  }
-  vars <- if (inherits(formula, "formula") && length(formula) == 3L) all.vars(formula)
-  if (length(vars) != 2L || !is.name(formula[[2L]]) || !is.name(formula[[3L]])) {
-    stop("`formula` must be `outcome ~ treatment` with a single treatment and no covariates.",
-         call. = FALSE)
-  }
-  outcome_name <- vars[1L]
-  treatment_name <- vars[2L]
-  .check_columns(data, c(outcome_name, treatment_name, design$unit, design$period))
+  m <- .cc_model(fit, design, data)
+  # Rows treated with probability 0 or 1 inform the regression but have no
+  # comparison arm, so the average is over the rest.
+  use <- !m$fixed
+  e <- m$e[use]
+  d <- m$D[use]
+  p <- m$p[use]
+  N <- length(e)
 
-  keys <- .make_keys(data, design$unit, design$period)
-  if (anyDuplicated(keys)) {
-    stop("`data` must have one row per unit-period.", call. = FALSE)
-  }
-  unknown <- setdiff(keys, c(design$keys, design$dropped))
-  if (length(unknown) > 0L) {
-    message("Dropping ", length(unknown), " row(s) of `data` that are not in the design, e.g. ",
-            unknown[1L], ".")
-  }
-  row <- match(design$keys, keys)
-  if (anyNA(row)) {
-    stop(sum(is.na(row)), " unit-period(s) in the design are missing from `data`, e.g. ",
-         design$keys[is.na(row)][1L], ".", call. = FALSE)
-  }
-
-  y <- data[[outcome_name]][row]
-  if (!is.numeric(y) || any(!is.finite(y))) {
-    stop("`", outcome_name, "` must be numeric with no missing values.", call. = FALSE)
-  }
-  d <- .as_binary(data[[treatment_name]][row], treatment_name)
-  if (!is.null(design$treatment) && treatment_name != design$treatment) {
-    stop("The treatment variable must match the design's treatment column.", call. = FALSE)
-  }
-  observed <- c(which(d == 1), NROW(d) + which(d == 0))
-  if (any(design$prepared$joint_probabilities[observed, observed, drop = FALSE] == 0)) {
-    stop("Observed treatment assignment contains a pair that is impossible under the design.",
-         call. = FALSE)
-  }
-  p <- design$probability
-  N <- length(y)
-
-  estimate <- switch(
+  # Average predicted effect, plus the design-weighted residual difference.
+  predicted <- mean(drop((m$X1 - m$X0)[use, , drop = FALSE] %*% m$coef))
+  estimate <- predicted + switch(
     estimator,
-    ht = ht_ate(y, d, p, 1 - p, 1, 0),
-    hajek = hajek_ate(y, d, p, 1 - p, 1, 0),
-    ols = {
-      if (all(d == 1) || all(d == 0)) {
-        stop("OLS needs at least one treated and one untreated unit-period.", call. = FALSE)
-      }
-      mean(y[d == 1]) - mean(y[d == 0])
-    }
+    ht = ht_estimate(e, d, p, 1 - p, 1, 0),
+    hajek = hajek_estimate(e, d, p, 1 - p, 1, 0)
   )
-
-  # Observed cells W_k Y_k in the HT form the CC formula expects:
-  # treated cells first, then untreated cells with a negative sign.
-  y_obs <- switch(
-    estimator,
-    ht = c(d * y, -(1 - d) * y),
-    hajek = {
-      mu1 <- sum(d * y / p) / sum(d / p)
-      mu0 <- sum((1 - d) * y / (1 - p)) / sum((1 - d) / (1 - p))
-      c(d * (y - mu1), -(1 - d) * (y - mu0))
-    },
-    ols = {
-      # Var(sum_k W_k c_k) is the HT variance of outcomes pi_k c_k.
-      c(d * p * (y - mean(y[d == 1])) * N / sum(p),
-        -(1 - d) * (1 - p) * (y - mean(y[d == 0])) * N / sum(1 - p))
-    }
-  )
+  # Hajek's variance uses residuals centred on the weighted arm means.
+  mu <- if (estimator == "hajek") {
+    c(sum(d * e / p) / sum(d / p), sum((1 - d) * e / (1 - p)) / sum((1 - d) / (1 - p)))
+  } else {
+    c(0, 0)
+  }
+  # Observed cells W_k Y_k: treated cells first, untreated cells negated.
+  # Design unit-periods outside the regression contribute zero.
+  .cc_cells(m, design)
+  y_obs <- numeric(2L * length(design$keys))
+  y_obs[m$row[use]] <- d * (e - mu[1L])
+  y_obs[length(design$keys) + m$row[use]] <- -(1 - d) * (e - mu[2L])
   variance <- cc_variance_one_draw(y_obs, design$prepared, denom = N)
   if (variance < 0) {
     warning("The CC variance estimate is negative (", signif(variance, 3),
@@ -115,9 +71,9 @@ cc_estimate <- function(formula, data, design, estimator = c("hajek", "ht", "ols
 
   structure(
     list(
-      coefficients = stats::setNames(estimate, treatment_name),
+      coefficients = stats::setNames(estimate, m$treatment),
       vcov = matrix(if (variance < 0) NA_real_ else variance, 1L, 1L,
-                    dimnames = list(treatment_name, treatment_name)),
+                    dimnames = list(m$treatment, m$treatment)),
       cc_variance = variance,
       estimator = estimator,
       nobs = N,
@@ -129,27 +85,9 @@ cc_estimate <- function(formula, data, design, estimator = c("hajek", "ht", "ols
   )
 }
 
-#' CC variance-covariance matrix
-#'
-#' Returns the CC variance of a [cc_estimate()] fit as a 1-by-1 matrix, for
-#' use with tools such as `lmtest::coeftest()` or `modelsummary`.
-#'
-#' @param x A `cc_fit` object.
-#' @param ... Unused.
-#'
-#' @return A 1-by-1 variance matrix named by the treatment variable.
-#' @export
-vcovCC <- function(x, ...) {
-  if (!inherits(x, "cc_fit")) {
-    stop("`x` must be a fit from `cc_estimate()`.", call. = FALSE)
-  }
-  x$vcov
-}
-
 .estimator_label <- c(
   ht = "Horvitz-Thompson",
-  hajek = "Hajek",
-  ols = "OLS (difference in means)"
+  hajek = "Hajek"
 )
 
 .cc_coef_table <- function(x) {

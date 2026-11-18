@@ -42,7 +42,7 @@ cc_variance_one_draw <- function(
 #' @param EZZ Square matrix of second-order probabilities.
 #' @param denom Denominator in the Horvitz-Thompson estimand. By default this is
 #'   `K = nrow(EZZ)`, which matches the paper's finite-population mean setup.
-#'   For a two-exposure ATE encoded with signed, unscaled outcomes, use `N = K/2`.
+#'   For a two-exposure contrast encoded with signed, unscaled outcomes, use `N = K/2`.
 #' @param components Optional precomputed component memberships.
 #' @param tol Nonnegative threshold used to define the joint-unobservability
 #'   graph if `components` are not supplied.
@@ -76,7 +76,7 @@ cc_variance_from_ezz <- function(y_obs, EZZ, denom = nrow(EZZ), components = NUL
   cc_variance_one_draw(y_obs, prepared = prepared, denom = denom)
 }
 
-#' Two-exposure ATE wrapper for the CC estimator
+#' Two-exposure wrapper for the CC estimator
 #'
 #' @param y_obs Length-K vector equal to `W_k * Y_k`, where the first `N`
 #'   entries correspond to exposure A and the last `N` entries correspond to
@@ -91,7 +91,7 @@ cc_variance_from_ezz <- function(y_obs, EZZ, denom = nrow(EZZ), components = NUL
 #'
 #' @return A scalar variance estimate.
 #' @export
-cc_ate_variance <- function(
+cc_two_exposure_variance <- function(
   y_obs,
   EZZ,
   y_convention = c("signed_unscaled", "finite_population_mean"),
@@ -103,7 +103,7 @@ cc_ate_variance <- function(
 
   K <- nrow(EZZ)
   if (K %% 2L != 0L) {
-    stop("`EZZ` must have an even number of rows for the two-exposure ATE wrapper.", call. = FALSE)
+    stop("`EZZ` must have an even number of rows for the two-exposure wrapper.", call. = FALSE)
   }
 
   denom <- switch(

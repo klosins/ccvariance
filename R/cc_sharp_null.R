@@ -1,0 +1,122 @@
+#' Sharp-null calibration check
+#'
+#' Holds outcomes fixed, redraws treatment from the design, and refits the
+#' regression on each draw. Under the sharp null that treatment affects no
+#' one, this is the exact distribution of the estimate, so it shows how the
+#' CC standard errors behave for this regression, data, and design.
+#'
+#' For each coefficient that moves with treatment it reports: `null_mean`,
+#' the coefficient's value under the sharp null. It is zero when the controls
+#' span the treatment probability ([cc_propensity()]); a value far from zero
+#' says the specification picks up assignment imbalance. `sd`, the spread of
+#' the estimate across draws. `bias`, the mean variance estimate over the
+#' variance of the estimate across draws, minus one. `coverage`, the share of
+#' draws whose confidence set contains `null_mean`. `reject_zero`, the share
+#' of draws rejecting a zero coefficient.
+#'
+#' The check covers the zero-effect case only. With restricted residuals and
+#' the propensity among the controls, that is the case the scores are built
+#' to get right.
+#'
+#' @inheritParams vcovCC
+#' @param B Number of redraws. With a design built from supplied draws, `NULL`
+#'   uses every draw once.
+#' @param compare A function taking a fit and returning a variance matrix, used
+#'   as a comparison row. Defaults to the fit's own standard errors. `NULL`
+#'   skips it.
+#'
+#' @return A `cc_sharp_null` object with the data frame `calibration`, the
+#'   matrix of redrawn estimates `estimates`, and the number of draws where
+#'   the regression could not be computed, `undefined`. Those draws are left
+#'   out of the calibration.
+#' @export
+cc_sharp_null <- function(fit, design, B = 999, residual = c("restricted", "plugin", "leaveout"),
+                          bread = c("design", "sample"), level = 0.95,
+                          compare = stats::vcov, data = NULL) {
+  residual <- match.arg(residual)
+  bread <- match.arg(bread)
+  .validate_conf_level(level)
+  observed <- .cc_core(fit, design, residual, bread, data)
+  if (is.null(design$redraw)) {
+    stop("This design cannot generate assignments. Build it from the permutation formula ",
+         "or from `draws` to run the sharp-null check.", call. = FALSE)
+  }
+  m <- observed$model
+  terms <- colnames(m$X)[colSums(m$X1 != m$X0) > 0]
+  draws <- design$redraw(B)
+  exhaustive <- isTRUE(attr(draws, "exhaustive"))
+  # Rows with treatment probability 0 or 1 keep their observed treatment.
+  redrawn <- matrix(m$D, nrow(draws), length(m$D), byrow = TRUE)
+  redrawn[, !m$fixed] <- draws[, m$row[!m$fixed]]
+  draws <- redrawn
+  storage.mode(draws) <- storage.mode(m$data[[m$treatment]])
+
+  # Per draw and term: estimate, the three variance coefficients, and the
+  # comparison variance.
+  one <- function(fit_b, data_b) {
+    core <- .cc_core(fit_b, design, residual, bread, data_b)
+    other <- if (is.null(compare)) NA_real_ else diag(compare(fit_b))[terms]
+    rbind(est = core$coef[terms], v0 = core$v0[terms], v1 = core$v1[terms],
+          v2 = core$v2[terms], other = other)
+  }
+  blank <- matrix(NA_real_, 5L, length(terms))
+  # ponytail: full refit per draw, simple and identical to what the user would
+  # run; switch to FWL algebra on the stored model matrices if this is slow.
+  sims <- vapply(seq_len(nrow(draws)), function(b) {
+    data_b <- m$data
+    data_b[[m$treatment]] <- draws[b, ]
+    tryCatch(suppressWarnings(one(.cc_refit(fit, data_b), data_b)), error = function(e) blank)
+  }, blank)
+  dimnames(sims) <- list(c("est", "v0", "v1", "v2", "other"), terms, NULL)
+
+  crit <- stats::qnorm(1 - (1 - level) / 2)
+  rows <- lapply(terms, function(term) {
+    s <- sims[, term, ]
+    ok <- !is.na(s["est", ])
+    target <- mean(s["est", ok])
+    spread <- stats::var(s["est", ok])
+    delta <- s["est", ok] - target
+    summarise <- function(method, v_target, v_zero) {
+      data.frame(term = term, method = method, null_mean = target, sd = sqrt(spread),
+                 bias = mean(v_target) / spread - 1,
+                 coverage = mean(delta^2 <= crit^2 * v_target),
+                 reject_zero = mean(s["est", ok]^2 > crit^2 * v_zero))
+    }
+    at <- function(d) s["v0", ok] + 2 * s["v1", ok] * d + s["v2", ok] * d^2
+    out <- summarise("CC", at(delta), at(s["est", ok]))
+    if (!is.null(compare)) out <- rbind(out, summarise("comparison", s["other", ok], s["other", ok]))
+    out
+  })
+
+  structure(
+    list(
+      calibration = do.call(rbind, rows),
+      estimates = t(matrix(sims["est", , ], length(terms), dimnames = list(terms, NULL))),
+      undefined = sum(is.na(sims["est", 1L, ])),
+      B = nrow(draws), exhaustive = exhaustive, level = level,
+      label = paste0(residual, " residuals, ", bread, " bread")
+    ),
+    class = "cc_sharp_null"
+  )
+}
+
+#' @export
+print.cc_sharp_null <- function(x, digits = 3, ...) {
+  cat("Sharp-null check: outcomes fixed, treatment redrawn from the design\n")
+  cat(if (x$exhaustive) "All " else "", x$B, " assignments, CC with ", x$label, "\n\n", sep = "")
+  cat("Calibration (nominal coverage ", format(100 * x$level), "%)\n", sep = "")
+  print(format(x$calibration, digits = digits), row.names = FALSE)
+  if (x$undefined > 0L) {
+    cat("\n", x$undefined, " draw(s) could not be computed and are left out.\n", sep = "")
+  }
+  invisible(x)
+}
+
+# Refit the user's model on new data, in the environment it was fitted in.
+.cc_refit <- function(fit, data) {
+  call <- stats::getCall(fit)
+  call$data <- data
+  env <- if (inherits(fit, "fixest")) fit$call_env else environment(stats::formula(fit))
+  if (inherits(fit, "fixest")) call$notes <- FALSE
+  eval(call, env)
+}

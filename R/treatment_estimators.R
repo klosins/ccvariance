@@ -1,4 +1,4 @@
-#' Horvitz--Thompson estimate of a two-exposure average treatment effect
+#' Horvitz--Thompson estimate of a two-exposure contrast
 #'
 #' @param outcome Numeric vector of observed outcomes, one per analysis unit.
 #' @param exposure Realized exposure label for each unit.
@@ -9,10 +9,10 @@
 #' @param exposure_a Label for the first exposure level.
 #' @param exposure_b Label for the second exposure level.
 #'
-#' @return The Horvitz--Thompson estimate of the average effect of exposure A
+#' @return The Horvitz--Thompson estimate of the weighted mean difference, exposure A
 #'   minus exposure B.
 #' @export
-ht_ate <- function(outcome, exposure, probability_a, probability_b, exposure_a, exposure_b) {
+ht_estimate <- function(outcome, exposure, probability_a, probability_b, exposure_a, exposure_b) {
   inputs <- .validate_ate_inputs(
     outcome, exposure, probability_a, probability_b, exposure_a, exposure_b
   )
@@ -20,14 +20,14 @@ ht_ate <- function(outcome, exposure, probability_a, probability_b, exposure_a, 
                        (exposure == exposure_b) * outcome / probability_b))
 }
 
-#' Hájek estimate of a two-exposure average treatment effect
+#' Hájek estimate of a two-exposure contrast
 #'
-#' @inheritParams ht_ate
+#' @inheritParams ht_estimate
 #'
-#' @return The Hájek estimate of the average effect of exposure A minus
+#' @return The Hájek estimate of the weighted mean difference, exposure A minus
 #'   exposure B.
 #' @export
-hajek_ate <- function(outcome, exposure, probability_a, probability_b, exposure_a, exposure_b) {
+hajek_estimate <- function(outcome, exposure, probability_a, probability_b, exposure_a, exposure_b) {
   inputs <- .validate_ate_inputs(
     outcome, exposure, probability_a, probability_b, exposure_a, exposure_b
   )

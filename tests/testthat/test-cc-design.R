@@ -218,3 +218,65 @@ test_that("storms overlapping in the observed period keep both footprints", {
     crossprod(D) / nrow(D)
   )))
 })
+
+# Enumerate a label-permutation design and build the same design from draws.
+enumerated_trial <- function(data, cluster = NULL, within = NULL) {
+  cl <- if (is.null(cluster)) seq_len(nrow(data)) else match(data[[cluster]], unique(data[[cluster]]))
+  st <- if (is.null(within)) rep(1L, nrow(data)) else match(data[[within]], unique(data[[within]]))
+  first <- !duplicated(cl)
+  per_stratum <- lapply(split(seq_len(sum(first)), st[first]), function(g) {
+    combn(length(g), sum(data$d[first][g]), function(on) replace(integer(length(g)), on, 1L),
+          simplify = FALSE)
+  })
+  grid <- expand.grid(lapply(per_stratum, seq_along))
+  order_in_strata <- unlist(split(seq_len(sum(first)), st[first]))
+  do.call(rbind, lapply(seq_len(nrow(grid)), function(r) {
+    hit <- integer(sum(first))
+    hit[order_in_strata] <- unlist(Map(function(s, k) s[[k]], per_stratum, grid[r, ]))
+    data.frame(draw = r, id = data$id, d = hit[cl])
+  }))
+}
+
+expect_same_design <- function(formula_design, draws) {
+  ref <- cc_design(draws = draws, unit = "id", treatment = "d")
+  expect_equal(formula_design$keys, ref$keys)
+  expect_equal(formula_design$probability, ref$probability)
+  expect_equal(formula_design$prepared$joint_probabilities, ref$prepared$joint_probabilities)
+  expect_identical(formula_design$prepared$joint_probabilities == 0,
+                   ref$prepared$joint_probabilities == 0)
+  expect_equal(formula_design$prepared$n_components, ref$prepared$n_components)
+  support <- unique(apply(ref$redraw(NULL), 1, paste, collapse = ""))
+  set.seed(4)
+  draws <- formula_design$redraw(400)
+  expect_setequal(unique(apply(draws, 1, paste, collapse = "")), support)
+}
+
+test_that("label permutation designs match enumeration", {
+  trial <- data.frame(id = letters[1:7], d = c(1, 1, 0, 0, 0, 1, 0),
+                      block = c(1, 1, 1, 1, 2, 2, 2), school = c(1, 1, 2, 2, 3, 3, 4))
+  # Complete randomisation: 3 of 7.
+  expect_same_design(cc_design(trial, d ~ 1, unit = "id"), enumerated_trial(trial))
+  # Stratified: 2 of 4 and 1 of 3.
+  expect_same_design(cc_design(trial, d ~ 1, unit = "id", within = "block"),
+                     enumerated_trial(trial, within = "block"))
+  # Cluster: schools treated together.
+  clustered <- transform(trial, d = c(1, 1, 0, 0, 1, 1, 0))
+  expect_same_design(cc_design(clustered, d ~ 1 | school, unit = "id"),
+                     enumerated_trial(clustered, cluster = "school"))
+  # Matched pairs: each pair is a component.
+  pairs <- data.frame(id = letters[1:6], d = c(1, 0, 0, 1, 1, 0), pair = c(1, 1, 2, 2, 3, 3))
+  design <- cc_design(pairs, d ~ 1, unit = "id", within = "pair")
+  expect_same_design(design, enumerated_trial(pairs, within = "pair"))
+  expect_equal(design$prepared$n_components, 3L)
+})
+
+test_that("label permutation inputs are checked", {
+  trial <- data.frame(id = letters[1:6], d = c(1, 0, 1, 0, 1, 0), school = c(1, 1, 2, 2, 3, 3),
+                      block = c(1, 1, 1, 2, 2, 2))
+  expect_error(cc_design(trial, d ~ 1 | school, unit = "id"), "same treatment")
+  whole <- transform(trial, d = c(1, 1, 0, 0, 1, 1))
+  expect_error(cc_design(whole, d ~ 1 | school, unit = "id", within = "block"), "single")
+  expect_error(cc_design(trial, d ~ block, unit = "id"), "must look like")
+  expect_error(cc_design(toy_panel(), hit ~ year | storm, unit = "county", within = "year"),
+               "only for")
+})

@@ -6,4 +6,11 @@
 *.Rproj
 docs/*
 ccvariance_*.tar.gz
-!docs/audit.md
+
+# AI assistant notes, memory and config
+.claude/
+.codex/
+.agents/
+CLAUDE.md
+CLAUDE.local.md
+AGENTS.md

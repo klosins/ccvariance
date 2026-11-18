@@ -2,19 +2,23 @@
 % Please edit documentation in R/cc_estimate.R
 \name{cc_estimate}
 \alias{cc_estimate}
-\title{Estimate a treatment effect with a CC standard error}
+\title{Design-weighted treatment effect from a fitted regression}
 \usage{
-cc_estimate(formula, data, design, estimator = c("hajek", "ht", "ols"))
+cc_estimate(fit, design, estimator = c("hajek", "ht"), data = NULL)
 }
 \arguments{
-\item{formula}{\code{outcome ~ treatment}.}
+\item{fit}{An \code{lm} or \code{feols} fit. For \code{vcovCC()}, a \code{\link[=cc_estimate]{cc_estimate()}} fit is also
+accepted and returns its 1-by-1 variance.}
 
-\item{data}{Panel data frame with the design's unit and period columns.
-Rows outside the design (e.g. treated with probability 0 or 1) are dropped.}
+\item{design}{A \code{\link[=cc_design]{cc_design()}} object whose treatment is a regressor in
+\code{fit}. Every row of the regression must be a unit-period the design was
+built from. Rows treated with probability 0 or 1 are allowed; their
+treatment is held fixed.}
 
-\item{design}{A \code{\link[=cc_design]{cc_design()}} object.}
+\item{estimator}{\code{"hajek"} (default) or \code{"ht"}.}
 
-\item{estimator}{One of \code{"hajek"} (default), \code{"ht"}, or \code{"ols"}.}
+\item{data}{The data the model was fitted on, one row per observation used.
+Only needed when it cannot be recovered from the fit.}
 }
 \value{
 A \code{cc_fit} object with methods for \code{coef()}, \code{vcov()}, \code{confint()},
@@ -23,27 +27,28 @@ variance is stored in \code{cc_variance}. When it is negative, \code{vcov()} is
 \code{NA}, so standard errors, tests, and intervals are \code{NA}.
 }
 \description{
-Estimates the average effect of a binary treatment and its connected-
-components (CC) variance, using the same \code{\link[=cc_design]{cc_design()}} for both. The
-design supplies each unit-period's treatment probability \code{pi_i} and the
-joint probabilities the CC variance needs.
+Estimates the average effect of a binary treatment over the regression's
+unit-periods whose treatment probability is strictly between 0 and 1. The regression supplies a prediction of each outcome with and
+without treatment; the design's treatment probabilities reweight what the
+regression leaves unexplained. The estimate is
 }
 \details{
+\verb{mean(predicted effect) + weighted difference in residuals between arms},
+
+the regression-adjusted (augmented inverse-probability weighted) estimator
+with known treatment probabilities. It is consistent for the unweighted
+average effect whether or not the regression is correctly specified,
+whereas the regression coefficient is a variance-weighted average.
 \itemize{
-\item \code{"hajek"} (default): inverse-probability weighted means, normalised
-within each arm. Equal to \verb{lm(y ~ d, weights = 1 / Pr(observed arm))}.
-Its variance uses the CC formula on the linearised outcomes
-\code{Y_i - mean_arm}.
+\item \code{"hajek"} (default): the residual difference uses inverse-probability
+weighted means, normalised within each arm.
 \item \code{"ht"}: Horvitz-Thompson,
-\verb{(1/N) sum_i [D_i Y_i / pi_i - (1 - D_i) Y_i / (1 - pi_i)]}. Exactly
-unbiased for the average treatment effect over the N unit-periods.
-\item \code{"ols"}: the unweighted difference in means, equal to \code{lm(y ~ d)}. It
-compares arm means weighted by \code{pi_i} and \code{1 - pi_i}. Its variance is the
-CC formula on the linearised difference in means.
+\verb{(1/N) sum_i [D_i e_i / pi_i - (1 - D_i) e_i / (1 - pi_i)]}.
 }
 
-CC estimates an upper bound on the design-based variance. For \code{"ht"} the
-bound is exact when effect totals are equal across connected components,
-including under the sharp null of no effect. For \code{"hajek"} and \code{"ols"} it
-applies to their linearisation around the arm means.
+The CC variance is computed on the residuals and does not account for the
+estimation of the regression coefficients, so it can be too small when the
+regression has many controls relative to observations. Weights in \code{fit}
+affect only the regression coefficients. For estimates with no regression
+adjustment, see \code{\link[=ht_estimate]{ht_estimate()}} and \code{\link[=hajek_estimate]{hajek_estimate()}}.
 }

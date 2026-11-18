@@ -12,13 +12,14 @@ cc_design(
   unit,
   period = NULL,
   treatment = NULL,
+  within = NULL,
   tol = 0
 )
 }
 \arguments{
 \item{data}{Panel data frame. Required for the permutation formula.}
 
-\item{formula}{Permutation formula \code{treatment ~ period | group}.}
+\item{formula}{Permutation formula (see Details).}
 
 \item{draws}{Long data frame of simulated assignments (see Details).}
 
@@ -30,6 +31,9 @@ cc_design(
 
 \item{treatment}{Name of the treatment column in \code{draws}. Taken from
 \code{formula} when given.}
+
+\item{within}{Name of a stratum column. Labels are shuffled only within
+strata. For \code{treatment ~ 1} and \code{treatment ~ 1 | cluster}.}
 
 \item{tol}{Nonnegative threshold for declaring a pair jointly unobservable.}
 }
@@ -45,13 +49,25 @@ probabilities on the diagonal.
 }
 \details{
 \enumerate{
-\item \strong{Permutation formula}, \code{treatment ~ period | group}. Each \code{group} (for
-example a storm) has a fixed footprint: the units it treats in \code{data}.
-The design shuffles the observed periods across groups, so every period
-keeps its number of groups. A unit-period is treated when any group
-assigned to that period covers the unit. A unit-period covered by
-several groups lists them separated by \verb{;}, e.g. \code{"storm_3;storm_5"}.
-\code{P} is computed exactly over all shuffles, with no simulation error.
+\item \strong{Permutation formula}, \code{treatment ~ across | together}. The right-hand
+side says what the shuffle moves things across; the part after \code{|} says
+what moves as one piece. \code{P} is computed exactly over all shuffles, with
+no simulation error.
+\itemize{
+\item \code{treatment ~ period | group}: each \code{group} (for example a storm) has a
+fixed footprint, the units it treats in \code{data}. The observed periods
+are shuffled across groups, so every period keeps its number of
+groups. A unit-period is treated when any group assigned to that
+period covers the unit. A unit-period covered by several groups lists
+them separated by \verb{;}, e.g. \code{"storm_3;storm_5"}.
+\item \code{treatment ~ 1}: the observed treatment labels are shuffled across
+rows, as in a completely randomised trial. The number treated is held
+at its observed value.
+\item \code{treatment ~ 1 | cluster}: labels are shuffled across clusters, and a
+cluster's rows are treated together.
+\item \code{within} restricts the last two to shuffles inside each stratum, as in
+a stratified or matched-pair trial.
+}
 \item \strong{Simulated draws}, \code{draws}. A long data frame with one row per
 unit-period per draw and columns \code{draw}, \code{unit}, \code{period}, and
 \code{treatment}. Unit-periods absent from a draw count as untreated in it.
@@ -63,6 +79,7 @@ when there is no period).
 From \code{P} the design builds the 2N-by-2N joint probability matrix over
 treated and untreated cells, e.g. \code{Pr(D_i = 1, D_j = 0) = P_ii - P_ij}, and
 prepares the CC estimator with \code{\link[=prepare_cc_estimator]{prepare_cc_estimator()}}. Unit-periods that
-are treated with probability 0 or 1 lack overlap and are dropped with a
-warning. The target population is the retained unit-periods.
+are treated with probability 0 or 1 have no assignment variation. They are
+dropped from the design with a warning. Regressions may still include
+them: \code{\link[=vcovCC]{vcovCC()}} holds their treatment fixed.
 }

@@ -20,7 +20,7 @@ test_that("cc_variance matches a hand calculation", {
   expect_equal(cc_variance_one_draw(y_obs, prepare_cc_estimator(EZZ)), expected)
 })
 
-test_that("cc_ate_variance applies the intended denominator", {
+test_that("cc_two_exposure_variance applies the intended denominator", {
   EZZ <- matrix(
     c(
       0.5, 0.0, 0.25, 0.25,
@@ -34,11 +34,11 @@ test_that("cc_ate_variance applies the intended denominator", {
   y_obs <- c(2, 0, -1, 0)
 
   expect_equal(
-    cc_ate_variance(y_obs, EZZ, y_convention = "signed_unscaled"),
+    cc_two_exposure_variance(y_obs, EZZ, y_convention = "signed_unscaled"),
     cc_variance_from_ezz(y_obs, EZZ, denom = 2)
   )
   expect_equal(
-    cc_ate_variance(2 * y_obs, EZZ, y_convention = "finite_population_mean"),
+    cc_two_exposure_variance(2 * y_obs, EZZ, y_convention = "finite_population_mean"),
     cc_variance_from_ezz(2 * y_obs, EZZ, denom = 4)
   )
 })

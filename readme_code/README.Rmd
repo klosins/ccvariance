@@ -15,188 +15,126 @@ devtools::load_all("..", quiet = TRUE)
 
 # ccvariance
 
-## Design-based standard errors with connected components
-
-This package implements standard errors for estimates of casusal estimates where the distribution of treatment exposures but may exhibit dependence across units as per Klosin & Roth, Simple Standard Errors for Complicated (Quasi-)Experimental Designs. This allows for standard errors for general experimental designs.
+## Standard errors for when treatment is correlated across units
 
 
-## Installation 
+- `ccvariance` provides standard errors for regression estimates when treatments are correlated across units, following
+  Klosin & Roth, *Simple Standard Errors for Complicated (Quasi-)Experimental Designs*.
+- In quasi-experimental designs, treatment is often not assigned to units independently of one another, and treatment assignment may be a function of unit characteristics.
+- For example, a huurican can hit many neighbouring counties, and so the treatment of being hit by a hurricane is not independent between groups. In addition, certain counties closest to the ocean are most likely to be hit by a hurricane.
+- Estimating standard errors by clustering by unit can miss the underlying assignment of treatment across units. This causes misestimated standard errors and misstated precision of the treatment estimate.
 
-You can install the latest version of the package from github.
+- This package supplies standard errors that take into account the underlying treatment assignment across units, ensuring correctly stated precision of treatment effects.
+- The standard error estimates can work with previously estimated models `fixest::feols()` or `lm()`
 
-```r eval=FALSE
-# Install the latest version on github
+
+## Installion 
+
+- Install the package from GitHub
+
+```{r eval=FALSE}
 pak::pak("klosins/ccvariance")
-```
-
-## Usage 
-
-```r
 library(ccvariance)
 ```
 
-The following shows example usage of ccvariance in the context of estimating the effect of a storm on county-level employment. For county $i$ and year $t$, we have that county-year employment follows the function:
+## Estimate CC standard errors for an estimated model
 
-$$\text{employment}_{it} = \alpha_{i} + \gamma_{t} + \tau \, \text{hit}_{it} + \varepsilon_{it}$$
+- Take the example of the effect of a large storm on county-level employment.
+- Storms can exhibit complex dependence across units.
+  - First, a single storm can hit multiple counties at the same time
+  - Second, some counties that are closer to the coast, are more likely to be hit by a storm in any given year
 
-Where $\alpha_{i}$ and $\gamma_{t}$ and county and year fixed effects, respecitively, $hit_{it}$ equal 1 if it is hit by a storm and other otherwise, and $\tau = -2$ is the percentage point reduction on employment from being hit by a storm.
-
-In this example, the probability of being hit by a storm is higher in counties with lower employment. We assume that the underlying design means that storms are exchangeable across years - that is, `storm_1` could have occurred in any year and have affected the same counties.
-
-The following shows the simulation off this model using the `ccvariance::simulate_storms` data generating process function, and the estimation of this model and standard errors.
-
+- Using the `ccvariance::simulate_storms`, we can generate data on the effect of a storm on county-level employment 
+- Explain the DGP and underlying model
 
 ```{r data}
-set.seed(42)
+set.seed(1)
 
 panel <- simulate_storms(n_counties = 40, n_years = 15, tau = -2)
 head(panel)
 ```
+- Fit the 
 
-### 1. Describe the design
+```{r fit, message=FALSE}
+library(fixest)
 
-The first step in the process is to describe the treatment design for the package using function `cc_design`. The main way is to design the process as a function about how the treatment is exchangeable. For our example year storms are exchangeable across years, we would specify the design formula as `hit ~ year | storm`. We input the design, also specifying the `county` variable as the unit.
+fit <- feols(employment ~ hit | county + year, data = panel,
+             vcov = ~county)
+```
 
-```{r design}
+- To calculate the CC standard errors, we need to provide the treatment assignment process so that the package can construct the treatment dependence structure
+- That is, how was treatment assigned across units? 
+A design states which other treatment assignments could have happened, and their joint probabilities across the units
+
+
+- For our storm example, we might assume that any given storm could occur in any year, but would always hit the same counties. This means that storms are exchangeible across years
+- We would specify this with `cc_design`, where we specify, the data, the design approach, and the other units in the design
+- The key approach is specifying a formula of the design approach with general `treatment ~ across | together`.
+- For the storms, our design process is `hit ~ year | storm`.  This says that the `hit` variable is the treatment whose dependence we need to establish, the treatment is exchangeible across year, and the footprint of the `storm`, which can affect multiple counties, is the underlying driver of any unit-level treatment.
+-  It is because of this underlying depdence that a storm can affect multiple counties that clustered standard errors can misstate the estimate precision
+
+- So we would provide our design process as 
+```{r}
 des <- cc_design(panel, hit ~ year | storm, unit = "county")
-des
 ```
 
+- For additional details on different designs see [Describing the design](guide/designs.md)
+- By specifying the treatment design as a formula, the package will evaluate the joint treatment probabilities from the dataset itself. For other methods of inputting the method see: [Design input](guide/design_input.md)
 
+- Now that we've specified the design,  `cc_summary(fit, des)` reports the regression's coefficients with CC standard errors, p-values, and confidence sets.
 
-### 2. Estimate the effect
-
-Then, you can estimate the effect with `cc_estimate`, which uses Hájek's inverse-probability weighted arm means as default, also supplying the treatment design.
-
-The default standard errors that are produced by `cc_estiamte` are the Connected Components standard errors, which use the specified treatment design.
-
-```{r hajek}
-fit_hajek <- cc_estimate(employment ~ hit, data = panel, design = des)
-
-summary(fit_hajek)
+```{r summary}
+cc_summary(fit, des)
 ```
 
-The package also implements Horvitz-Thompson and OLS estimation.
+- The standard error estimates default to using restricited residuals. 
+- This means that the confidence intervals may not be symmetric, and are found through test inversion
+- For other options of standard error estimation, please see [Standard-error options](guide/standard-errors.md)
 
-```{r estimate}
-fit_ht <- cc_estimate(employment ~ hit, data = panel, design = des, estimator = "ht")
+## Testing the coverage with the sharp null test
 
-summary(fit_ht)
+- A 95% confidence set should contain its target in about 95% of repeated treatment assignments
+- We can test whether the CC confidence intervals achieve this coverage with the sharp null test
+- The sharp null test uses a hypothesis that the treatment effect is zero, and the treated outcome is the same as the untreated outcome for every unit
+- Under the sharp null hypothesis, the outcome would be unchanged under every permutation of the treatment assignment
+- Across redrawing of the treatment, we measure when the CC confidence intervals contain the
+
+
+- In our example, this means that we can hold employment fixed, while resampling treatment draws with our treatment design.
+- Each draw we estimate the confidence interval for the treatment effect, and count if the null treatment estimate of zero is within each draw's confidence interval.
+- In the example below, we do this over 500 bootstrap draws
+- We compare against conifdence intervals from clustered standard errors at the county level
+
+```{r sharpnull}
+set.seed(1)
+cc_sharp_null(fit, des, B = 500, compare = \(f) vcov(f, vcov = ~county))
 ```
 
-The OLS estimation ignores the treatment design for the estimation of the effect.
+-  `coverage` shows the fraction of confidence sets containing `null_mean`. We see that CC coverage of 0.95 alongside county-clustered coverage of 0.85 would mean that CC confidence sets contain their target in about 95 out of 100 assignments, while county-clustered sets do so in only 85. This would support using CC inference for this design under the sharp null
+- `bias`: the mean estimated variance evaluated at `null_mean`, divided by the variance of coefficients across redraws, minus one. A value close to zero is desirable; -0.40 means estimated variance is 40% too small on average.
+- `sd`: the standard deviation of coefficients across redraws
+- `null_mean`: the mean coefficient across redraws. Under the sharp null, this is expected to be close to zero
+- `reject_zero`: the fraction of redraws rejecting a zero coefficient. A well-calibrated 5% test should reject about 5% of the time when the sharp-null coefficient target is zero.
 
-```{r ols}
-fit_ols <- cc_estimate(employment ~ hit, data = panel, design = des, estimator = "ols")
+## Using `modelsummary`
 
-summary(fit_ols)
-```
+- Pass `cc_summary()` directly to `modelsummary()` to display CC inference confidence intervals
 
-
-
-### S3 methods
-
-Standard model summary functions using the connected components are provided.
-
-Returning the estimated coefficients:
-
-```{r coef}
-coef(fit_hajek)
-```
-
-
-Returning the variance matrix on the estimated effect:
-
-```{r vcov}
-vcovCC(fit_hajek)
-```
-
-Confidence intervals, which use the connected-components variance:
-
-```{r confint}
-confint(fit_hajek, level = 0.90)
-```
-
-The number of observations:
-
-```{r nobs}
-nobs(fit_hajek)
-```
-
-Coefficient testing:
-
-```{r coeftest}
-lmtest::coeftest(fit_hajek, vcov. = vcovCC)
-```
-
-### broom / modelsummary
-
-The package also has methods to interface with the `broom` and `modelsummary` packages.
-
-Create a tidy version of the estimated effect and standard errors:
-
-```{r tidy}
-library(broom)
-
-tidy(fit_hajek, conf.int = TRUE, conf.level = 0.95)
-```
-
-`glance` shows other model information, like number of observations:
-
-```{r glance}
-glance(fit_hajek)
-```
-
-And producing results tables with `modelsummary`:
-
-```{r modelsummary}
+```{r modelsummary, message=FALSE}
 library(modelsummary)
 
 modelsummary(
-    list(Hajek = fit_hajek, HT = fit_ht, OLS = fit_ols),
+    list("CC" = cc_summary(fit, des), "Clustered by county" = fit),
+    statistic = "conf.int",
+    gof_map = c("nobs", "vcov.type"),
     output = "markdown"
 )
 ```
 
 
-### Other ways to describe the design
+## Further details
 
-The package also for two other methods of describing the design.
-
-**Simulated draws**
-
-If the treatment design can be replicated through external simulation, eg, by a weather simulator, provide a data frame with each rowing being a unit-time draw:
-
-```r
-draws
-#>   draw county year hit
-#> 1    1      1    1   0
-#> 2    1      2    1   1
-#> 3    1      3    1   1
-#> 4    1      1    2   1
-#> 5    1      2    2   0
-#> 6    1      3    2   0
-#> 7    2      1    1   1
-#> 8    2      2    1   0
-#> ...
-
-des <- cc_design(draws = draws, unit = "county", period = "year", treatment = "hit")
-```
-
-
-**Probabilities**
-
-You can also supply a joint treatment probability matrix `P` with diagonal = Pr(hit) and off-diagonal = Pr(both hit). Row and column names should be `unit:time`. This can be provided as a dense matrix or sparse `Matrix`.
-
-```r
-# 6 counties x 2 years, so P is 12 by 12. First five rows and columns:
-P[1:5, 1:5]
-#>       1:1   2:1   3:1   4:1   5:1
-#> 1:1 0.500 0.167 0.167 0.167 0.500
-#> 2:1 0.167 0.500 0.167 0.167 0.167
-#> 3:1 0.167 0.167 0.500 0.167 0.167
-#> 4:1 0.167 0.167 0.167 0.500 0.167
-#> 5:1 0.500 0.167 0.167 0.167 0.500
-
-des <- cc_design(probs = P, unit = "county", period = "year")
-```
+- [Describing the design](guide/designs.md): each way of stating how treatment was assigned
+- [Inputting the design](guide/design_input.md): Other methods of inputting the treatment design
+- [Standard-error options](guide/standard-errors.md): residual and bread choices, restricted-test confidence sets, and variance-matrix interfaces
+- [Estimators using the design](guide/estimators.md): This package provides functions to estimate treatment effects, weighting the data the treatment propensities
