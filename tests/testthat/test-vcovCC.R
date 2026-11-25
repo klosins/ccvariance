@@ -182,22 +182,23 @@ test_that("rows treated with probability 0 or 1 are held fixed as their own comp
   fit <- lm(employment ~ hit + x, full)
   Dt <- resid(lm(hit ~ x, full))
   l <- Dt * resid(fit) / sum(Dt^2)
-  expect_equal(vcovCC(fit, vc_des, "plugin", "sample")["hit", "hit"], drop(l %*% A %*% l))
+  expect_equal(vcovCC(fit, vc_des, "plugin", "sample", trim = 0)["hit", "hit"], drop(l %*% A %*% l))
 
   # Design bread: the propensity of a fixed row is its observed treatment.
   pi <- cc_propensity(vc_des, full)
   g <- fitted(lm(pi ~ x, full))
   lr <- (full$hit - g) * resid(lm(employment ~ x, full)) / sum(Dt^2)
-  expect_equal(vcovCC(fit, vc_des)["hit", "hit"], drop(lr %*% A %*% lr))
+  expect_equal(vcovCC(fit, vc_des, trim = 0)["hit", "hit"], drop(lr %*% A %*% lr))
 
   skip_if_not_installed("fixest")
   absorbed <- fixest::feols(employment ~ hit + x | county + year, full)
   dummies <- lm(employment ~ hit + x + factor(county) + factor(year), full)
-  expect_equal(vcovCC(absorbed, vc_des), vcovCC(dummies, vc_des)[c("hit", "x"), c("hit", "x")],
+  expect_equal(vcovCC(absorbed, vc_des, trim = 0),
+               vcovCC(dummies, vc_des, trim = 0)[c("hit", "x"), c("hit", "x")],
                tolerance = 1e-6)
   # The design-weighted average is over rows that can be in either arm.
   expect_equal(nobs(cc_estimate(absorbed, vc_des)), sum(!fixed))
   set.seed(2)
-  sn <- cc_sharp_null(absorbed, vc_des, B = 20, compare = NULL)
+  sn <- cc_sharp_null(absorbed, vc_des, B = 20, compare = NULL, trim = 0)
   expect_equal(sn$undefined, 0L)
 })

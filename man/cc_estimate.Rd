@@ -4,11 +4,18 @@
 \alias{cc_estimate}
 \title{Design-weighted treatment effect from a fitted regression}
 \usage{
-cc_estimate(fit, design, estimator = c("hajek", "ht"), data = NULL)
+cc_estimate(
+  fit,
+  design,
+  estimator = c("hajek", "ht"),
+  data = NULL,
+  trim = 0.05
+)
 }
 \arguments{
-\item{fit}{An \code{lm} or \code{feols} fit. For \code{vcovCC()}, a \code{\link[=cc_estimate]{cc_estimate()}} fit is also
-accepted and returns its 1-by-1 variance.}
+\item{fit}{An \code{lm} or \code{feols} fit. \code{vcovCC()} and \code{cc_summary()} also accept
+a \code{\link[=cc_estimate]{cc_estimate()}} fit on its own, with its variance, design, and trimming
+already set.}
 
 \item{design}{A \code{\link[=cc_design]{cc_design()}} object whose treatment is a regressor in
 \code{fit}. Every row of the regression must be a unit-period the design was
@@ -19,6 +26,9 @@ treatment is held fixed.}
 
 \item{data}{The data the model was fitted on, one row per observation used.
 Only needed when it cannot be recovered from the fit.}
+
+\item{trim}{Rows with treatment probability below \code{trim} are dropped. The
+default is 0.05. \code{0} drops nothing.}
 }
 \value{
 A \code{cc_fit} object with methods for \code{coef()}, \code{vcov()}, \code{confint()},
@@ -28,7 +38,8 @@ variance is stored in \code{cc_variance}. When it is negative, \code{vcov()} is
 }
 \description{
 Estimates the average effect of a binary treatment over the regression's
-unit-periods whose treatment probability is strictly between 0 and 1. The regression supplies a prediction of each outcome with and
+unit-periods whose treatment probability is at least \code{trim} and strictly
+between 0 and 1. The regression supplies a prediction of each outcome with and
 without treatment; the design's treatment probabilities reweight what the
 regression leaves unexplained. The estimate is
 }
@@ -52,3 +63,16 @@ regression has many controls relative to observations. Weights in \code{fit}
 affect only the regression coefficients. For estimates with no regression
 adjustment, see \code{\link[=ht_estimate]{ht_estimate()}} and \code{\link[=hajek_estimate]{hajek_estimate()}}.
 }
+\section{Trimming}{
+
+Rows whose treatment probability under the design is below \code{trim} are
+dropped, including rows that are never treated. There is no upper cutoff.
+The regression is refitted on the remaining rows, and the connected
+components are recomputed on the remaining unit-periods. The assignment
+process is unchanged. Estimates and standard errors are for the remaining
+rows, so they differ from \code{fit} when any row is dropped. \code{vcovCC()} returns
+the variance of the refitted coefficients: pair it with the \verb{$fit} element
+of \code{cc_summary()}, or set \code{trim = 0} to get the variance for \code{fit} as
+supplied.
+}
+

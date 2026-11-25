@@ -3,7 +3,7 @@ test_that("permutation formula, draws, and probs give the same design", {
   from_draws <- cc_design(draws = toy_draws, unit = "county", period = "year", treatment = "hit")
   P <- from_formula$prepared$joint_probabilities[1:12, 1:12]
   dimnames(P) <- list(from_formula$keys, from_formula$keys)
-  from_probs <- cc_design(probs = P, unit = "county", period = "year")
+  from_probs <- cc_design(probs = P, unit = "cell")
 
   # The 24 permutations are the whole design, so exact = enumerated.
   expect_equal(from_formula$keys, from_draws$keys)
@@ -56,12 +56,24 @@ test_that("unit-periods treated with probability 0 or 1 are dropped", {
   expect_length(design$keys, 12)
 })
 
+test_that("probs is a matrix of joint treatment probabilities between units", {
+  P <- matrix(c(0.30, 0.15, 0.15, 0.20), 2, dimnames = list(c("A", "B"), c("A", "B")))
+  des <- cc_design(probs = P, unit = "county", treatment = "hit")
+  expect_equal(des$keys, c("A", "B"))
+  expect_null(des$period)
+  data <- data.frame(county = c("B", "A"), year = 2001, hit = c(0, 1), y = c(1, 3))
+  expect_equal(cc_propensity(des, data), c(0.2, 0.3))
+  expect_error(cc_design(probs = P, unit = "county", period = "year"), "`period` is not used")
+  panel <- rbind(data, transform(data, year = 2002))
+  expect_error(vcovCC(lm(y ~ hit, panel), des), "one row per `county`")
+})
+
 test_that("probs accepts a sparse Matrix and print reports the design", {
   skip_if_not_installed("Matrix")
   design <- cc_design(toy_panel(), hit ~ year | storm, unit = "county")
   P <- design$prepared$joint_probabilities[1:12, 1:12]
   dimnames(P) <- list(design$keys, design$keys)
-  sparse <- cc_design(probs = Matrix::Matrix(P, sparse = TRUE), unit = "county", period = "year")
+  sparse <- cc_design(probs = Matrix::Matrix(P, sparse = TRUE), unit = "cell")
   expect_equal(sparse$prepared$joint_probabilities, design$prepared$joint_probabilities)
   expect_output(print(design), "CC components: 4")
 })

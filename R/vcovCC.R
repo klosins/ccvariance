@@ -2,8 +2,9 @@
 #'
 #' Connected-components (CC) standard errors for a regression you have already
 #' fitted with [stats::lm()] or `fixest::feols()`. The point estimates are the
-#' fit's own. The design from [cc_design()] supplies the assignment
-#' probabilities that weight the variance.
+#' fit's own, refitted without low-probability rows (see Trimming). The design
+#' from [cc_design()] supplies the assignment probabilities that weight the
+#' variance.
 #'
 #' * `cc_summary()` is the main entry point. It prints a coefficient table and
 #'   can be passed straight to `modelsummary::modelsummary()`.
@@ -37,8 +38,9 @@
 #' The default, restricted residuals with the design bread, had the smallest
 #' variance bias and best worst-case coverage in simulations.
 #'
-#' @param fit An `lm` or `feols` fit. For `vcovCC()`, a [cc_estimate()] fit is also
-#'   accepted and returns its 1-by-1 variance.
+#' @param fit An `lm` or `feols` fit. `vcovCC()` and `cc_summary()` also accept
+#'   a [cc_estimate()] fit on its own, with its variance, design, and trimming
+#'   already set.
 #' @param design A [cc_design()] object whose treatment is a regressor in
 #'   `fit`. Every row of the regression must be a unit-period the design was
 #'   built from. Rows treated with probability 0 or 1 are allowed; their
@@ -48,24 +50,48 @@
 #' @param data The data the model was fitted on, one row per observation used.
 #'   Only needed when it cannot be recovered from the fit.
 #' @param level Confidence level.
+#' @param trim Rows with treatment probability below `trim` are dropped. The
+#'   default is 0.05. `0` drops nothing.
+#'
+#' @section Trimming:
+#' Rows whose treatment probability under the design is below `trim` are
+#' dropped, including rows that are never treated. There is no upper cutoff.
+#' The regression is refitted on the remaining rows, and the connected
+#' components are recomputed on the remaining unit-periods. The assignment
+#' process is unchanged. Estimates and standard errors are for the remaining
+#' rows, so they differ from `fit` when any row is dropped. `vcovCC()` returns
+#' the variance of the refitted coefficients: pair it with the `$fit` element
+#' of `cc_summary()`, or set `trim = 0` to get the variance for `fit` as
+#' supplied.
 #'
 #' @return `vcovCC()`: a variance matrix for the fit's coefficients (absorbed
 #'   fixed effects excluded). `cc_confint()`: a data frame with `term`,
 #'   `lower`, `upper`, and `type` (`"interval"`, `"unbounded"`, or `"empty"`).
 #'   `cc_summary()`: a `cc_summary` object holding the coefficient table
-#'   (`$tidy`), the fit's statistics (`$glance`), and the matrix (`$vcov`).
+#'   (`$tidy`), the fit's statistics (`$glance`), the matrix (`$vcov`), the
+#'   regression after trimming (`$fit`), and the number of rows dropped
+#'   (`$n_trimmed`).
 #' @export
 vcovCC <- function(
   fit,
   design,
   residual = c("restricted", "plugin", "leaveout"),
   bread = c("design", "sample"),
-  data = NULL
+  data = NULL,
+  trim = 0.05
 ) {
   if (inherits(fit, "cc_fit")) {
     return(fit$vcov)
   }
-  core <- .cc_core(fit, design, match.arg(residual), match.arg(bread), data)
+  kept <- .cc_trim(fit, design, data, trim)
+  .message_trimmed(kept$n_trimmed, trim)
+  core <- .cc_core(
+    kept$fit,
+    kept$design,
+    match.arg(residual),
+    match.arg(bread),
+    kept$data
+  )
   if (any(diag(core$vcov) <= 0)) {
     warning(
       "The CC variance estimate is not positive for: ",
@@ -85,10 +111,19 @@ cc_confint <- function(
   residual = c("restricted", "plugin", "leaveout"),
   bread = c("design", "sample"),
   level = 0.95,
-  data = NULL
+  data = NULL,
+  trim = 0.05
 ) {
+  kept <- .cc_trim(fit, design, data, trim)
+  .message_trimmed(kept$n_trimmed, trim)
   .cc_confint(
-    .cc_core(fit, design, match.arg(residual), match.arg(bread), data),
+    .cc_core(
+      kept$fit,
+      kept$design,
+      match.arg(residual),
+      match.arg(bread),
+      kept$data
+    ),
     level
   )
 }
@@ -101,11 +136,25 @@ cc_summary <- function(
   residual = c("restricted", "plugin", "leaveout"),
   bread = c("design", "sample"),
   level = 0.95,
-  data = NULL
+  data = NULL,
+  trim = 0.05
 ) {
+  if (inherits(fit, "cc_fit")) {
+    if (!missing(residual) || !missing(bread) || !missing(trim)) {
+      stop(
+        "`residual`, `bread` and `trim` do not apply to a `cc_estimate()` fit. ",
+        "Set `trim` in `cc_estimate()`.",
+        call. = FALSE
+      )
+    }
+    return(.cc_fit_summary(fit, level))
+  }
   residual <- match.arg(residual)
   bread <- match.arg(bread)
-  core <- .cc_core(fit, design, residual, bread, data)
+  kept <- .cc_trim(fit, design, data, trim)
+  fit <- kept$fit
+  design <- kept$design
+  core <- .cc_core(fit, design, residual, bread, kept$data)
   ci <- .cc_confint(core, level, warn = FALSE)
   variance <- diag(core$vcov)
   se <- sqrt(ifelse(variance > 0, variance, NA_real_))
@@ -127,12 +176,17 @@ cc_summary <- function(
   }
   glance$vcov.type <- label
   glance$cc.components <- design$prepared$n_components
+  glance$cc.trimmed <- kept$n_trimmed
   structure(
     list(
       tidy = tidy,
       glance = glance,
       vcov = core$vcov,
+      fit = fit,
+      trim = trim,
+      n_trimmed = kept$n_trimmed,
       ci_type = ci$type,
+      title = paste("Regression coefficients with", label, "standard errors"),
       label = label,
       level = level,
       nobs = length(core$p),
@@ -142,9 +196,39 @@ cc_summary <- function(
   )
 }
 
+# The cc_summary of a cc_estimate() fit: estimate +/- normal intervals.
+.cc_fit_summary <- function(fit, level) {
+  label <- paste0("CC (", .estimator_label[[fit$estimator]], ")")
+  structure(
+    list(
+      tidy = tidy.cc_fit(fit, conf.int = TRUE, conf.level = level),
+      glance = data.frame(
+        nobs = fit$nobs,
+        vcov.type = label,
+        cc.components = fit$n_components,
+        cc.trimmed = fit$n_trimmed
+      ),
+      vcov = fit$vcov,
+      fit = fit,
+      trim = fit$trim,
+      n_trimmed = fit$n_trimmed,
+      ci_type = "interval",
+      title = paste(
+        .estimator_label[[fit$estimator]],
+        "treatment effect with CC standard errors"
+      ),
+      label = label,
+      level = level,
+      nobs = fit$nobs,
+      n_components = fit$n_components
+    ),
+    class = c("cc_summary", "modelsummary_list")
+  )
+}
+
 #' @export
 print.cc_summary <- function(x, digits = 4, ...) {
-  cat("Regression coefficients with", x$label, "standard errors\n\n")
+  cat(x$title, "\n\n", sep = "")
   tab <- as.matrix(x$tidy[c(
     "estimate",
     "std.error",
@@ -175,6 +259,7 @@ print.cc_summary <- function(x, digits = 4, ...) {
     ...
   )
   cat("\nN =", x$nobs, " CC components =", x$n_components, "\n")
+  .cat_trimmed(x$n_trimmed, x$trim)
   if (grepl("restricted", x$label, fixed = TRUE)) {
     cat(
       "Std. errors, z-stats and p-values test against the null of zero. Confidence intervals are from test inversion.\n"
@@ -189,6 +274,118 @@ print.cc_summary <- function(x, digits = 4, ...) {
     )
   }
   invisible(x)
+}
+
+# Drop rows with treatment probability below `trim`: refit the regression on
+# the rest and restrict the design to the remaining unit-periods.
+.cc_trim <- function(fit, design, data, trim) {
+  .validate_trim(trim)
+  m <- .cc_model(fit, design, data)
+  low <- .below_trim(m$p, trim)
+  trimmed <- .trim_design(design, trim)
+  if (any(low)) {
+    data <- m$data[!low, , drop = FALSE]
+    how <- paste0(
+      "Fit the regression on rows with `cc_propensity(design, data) >= ",
+      trim,
+      "` yourself, or set `trim = 0`."
+    )
+    fit <- tryCatch(.cc_refit(fit, data), error = function(e) {
+      stop(
+        "Could not refit the regression after trimming: ",
+        conditionMessage(e),
+        "\n",
+        how,
+        call. = FALSE
+      )
+    })
+    if (stats::nobs(fit) != nrow(data)) {
+      stop(
+        "The regression refitted after trimming did not use every remaining row. ",
+        how,
+        call. = FALSE
+      )
+    }
+  }
+  list(fit = fit, design = trimmed, data = data, n_trimmed = sum(low))
+}
+
+# The design over the unit-periods with treatment probability of at least
+# `trim`. Joint probabilities are unchanged; components are recomputed.
+.trim_design <- function(design, trim) {
+  gone <- .below_trim(design$dropped_probability, trim)
+  design$dropped <- design$dropped[!gone]
+  design$dropped_probability <- design$dropped_probability[!gone]
+  keep <- which(!.below_trim(design$probability, trim))
+  N <- length(design$keys)
+  if (length(keep) == N) {
+    return(design)
+  }
+  if (length(keep) == 0L) {
+    stop(
+      "Every unit-period has treatment probability below `trim` (",
+      trim,
+      ") or equal to 1.",
+      call. = FALSE
+    )
+  }
+  cells <- c(keep, N + keep)
+  EZZ <- design$prepared$joint_probabilities[cells, cells]
+  tol <- design$prepared$tol
+  if (attr(joint_unobservability_components(EZZ, tol), "count") < 2L) {
+    stop(
+      "A single connected component is left after trimming, so the CC variance ",
+      "is undefined. Lower `trim`.",
+      call. = FALSE
+    )
+  }
+  redraw <- design$redraw
+  if (!is.null(redraw)) {
+    design$redraw <- function(B) {
+      draws <- redraw(B)
+      structure(
+        draws[, keep, drop = FALSE],
+        exhaustive = attr(draws, "exhaustive")
+      )
+    }
+  }
+  design$keys <- design$keys[keep]
+  design$probability <- design$probability[keep]
+  design$prepared <- prepare_cc_estimator(EZZ, tol = tol)
+  design
+}
+
+# Tolerance keeps probabilities equal to `trim` up to roundoff, e.g. 1/20.
+.below_trim <- function(p, trim) p < trim - 1e-9
+
+.validate_trim <- function(trim) {
+  if (
+    !is.numeric(trim) ||
+      length(trim) != 1L ||
+      !is.finite(trim) ||
+      trim < 0 ||
+      trim >= 1
+  ) {
+    stop("`trim` must be one number in [0, 1).", call. = FALSE)
+  }
+}
+
+.message_trimmed <- function(n, trim) {
+  if (n > 0L) {
+    message(
+      "Dropped ",
+      n,
+      " row(s) with treatment probability below ",
+      trim,
+      ". Results are for the regression refitted on the rest."
+    )
+  }
+}
+
+.cat_trimmed <- function(n, trim) {
+  if (n > 0L) {
+    cat(n, "row(s) with treatment probability below", trim, "dropped.\n")
+  }
 }
 
 # Everything the three front ends share: coefficients, the score pieces, and
@@ -432,7 +629,20 @@ print.cc_summary <- function(x, digits = 4, ...) {
   .check_columns(data, c(treatment, design$unit, design$period))
   keys <- .make_keys(data, design$unit, design$period)
   if (anyDuplicated(keys)) {
-    stop("The regression must have one row per unit-period.", call. = FALSE)
+    stop(
+      if (is.null(design$period)) {
+        paste0(
+          "The design has one treatment per `",
+          design$unit,
+          "`, so the regression must have one row per `",
+          design$unit,
+          "`."
+        )
+      } else {
+        "The regression must have one row per unit-period."
+      },
+      call. = FALSE
+    )
   }
   row <- match(keys, design$keys)
   fixed <- is.na(row) & keys %in% design$dropped

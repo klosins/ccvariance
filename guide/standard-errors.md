@@ -1,29 +1,49 @@
 # Standard-error options
 
-## CC variance estimates and assignment weights
+There are many ways to calculate the CC standard errors, by changing how the components of the variance sandwich estimator are calculated, through the `residual` and `bread` arguments.
 
-- The function `vcovCC(fit, design)` returns the estimated variance matrix, which takes the sandwich matrix form $V=L'AL$
-- Each row of $L$ contains an observation's residual times its `bread' contribution to each coefficient
-- [Explain why these choices matter]
+## Residual choices
 
-## Residual and bread choices
+By default, `residual = "restricted"` uses residuals from imposing a candidate treatment effect and refitting the other coefficients and fixed effects. The reported standard errors and p-values test a zero effect. Confidence sets are found by testing alternative values and keeping those that are not rejected, which may not be symmetric around the estimate.
 
-- `residual` choices `"restricted"`, `"plugin"`, or `"leaveout"`
-- `bread` choices `"design"` or `"sample"`.
-- The default is `residual = "restricted", bread = "design"`.
+```r
+cc_summary(fit, des, residual = "restricted")
+```
 
-- `residual = "restricted"` uses the residuals from imposing a proposed value on the coefficient being tested and refitting the other coefficients and fixed effects.
-- [explain restricted residuals]
+With `residual = "plugin"`, we use the fitted regression's own residuals. This gives conventional confidence intervals, but can understate uncertainty when fitting the regression makes the residuals too small.
 
+```r
+cc_summary(fit, des, residual = "plugin")
+```
 
-- `residual = "plugin"` uses the unrestricted fitted regression's residuals, which can overfit in finite samples and reduce estimated uncertainty.
-- [Explain plugin]
+With `residual = "leaveout"`, each observation's prediction comes from a regression omitting its entire connected component. Depending on the structure of the treatment dependence, this may remove all treated or untreated units and may not be estimable in all settings. 
 
-- `residual = "leaveout"` uses prediction errors from regressions omitting the observation's entire CC component.
-- [explain leaveout]
+## Bread choices
 
-- `bread = "design"` uses the design expectation of the Gram matrix to partial out regressors, with coefficient-specific rescaling to the sample normalization used in the implementation.
-- [Explain]
+The 'bread' determines how each observation's residual contributes to uncertainty about the regression coefficients. The default, `bread = "design"`, uses expected regressor cross-products under the treatment design to account for the other regressors. With `bread = "sample"`, we instead use the observed cross-products, as in conventional regression standard errors.
 
-- `bread = "sample"` uses the usual realized-regressor Gram matrix $(X'WX)^{-1}$ after absorbing fixed effects, where $W$ contains regression weights.
-- [Explain]
+```r
+cc_summary(fit, des, residual = "plugin", bread = "sample")
+```
+
+## Trimming low treatment probabilities
+
+By default, rows with less than a 5% chance of treatment are dropped, including rows that are never treated. This helps with numerical stability when otherwise inverse propensity scores may explode when treatment probabilities are low.
+
+We can change the cutoff with `trim`, or use `trim = 0` to keep every row:
+
+```r
+cc_summary(fit, des, trim = 0.1)
+cc_summary(fit, des, trim = 0)
+```
+
+The same trim default is also used in `vcovCC()`, `cc_confint()`, `cc_sharp_null()` and `cc_estimate()`.
+
+## Using the variance matrix directly
+
+`vcovCC()` returns the variance matrix directly, and can be used, for example, in `lmtest::coeftest`.
+
+```r
+s <- cc_summary(fit, des)
+lmtest::coeftest(s$fit, vcov. = vcovCC(s$fit, des), df = Inf)
+```

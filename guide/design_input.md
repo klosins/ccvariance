@@ -1,46 +1,78 @@
 # Methods of specifying treatment design
 
-- Treatment may arise from complicated assignment processes
+Treatment may arise from complicated assignment processes where units have complicated dependence patterns. This package allows for three ways of inputting the treatment design for the calculation of CC standard errors.
 
-## Treatment shuffled over units
+## Exchangeable treatment
 
-- Useful for when treatment assignment process has a closed form formula
+Often we may consider that treatment can be exchangeable across some dimension of our panel data. For example, in the example in the [`README`](../README.md), we consider that storms randomly arrive in years, but would affect the same counties. This means that storms are exchangeable across years.
 
+When this is the case, we can use the data itself to calculate the dependency structure of treatment in the panel.
+
+So if our data is a panel of counties by year with the storms that hit them:
+```r
+head(panel)
+#>   county year           storm hit employment
+#> 1      1    1         storm_1   1   48.24893
+#> 2      2    1         storm_1   1   50.49931
+#> 3      3    1 storm_1;storm_3   1   50.95185
+#> 4      4    1         storm_1   1   50.99166
+#> 5      5    1         storm_1   1   52.37828
+#> 6      6    1         storm_1   1   51.84993
+```
+Then we can specify the design process with the formula:
 ```r
 des <- cc_design(panel, hit ~ year | storm, unit = "county")
 ```
 
-- Each storm has a fixed footprint: the counties it hit in the data.
-- The year each storm struck is shuffled. Every year keeps its number of storms.
-- A county-year is hit when a storm landing in that year covers the county.
-- Conditions on the observed footprints. A storm cannot move to different counties.
-- `storm` is `NA` for county-years not hit. Several storms on one county-year separated by `;`.
-- Each storm must sit in a single year.
+This says that the `hit` variable is the treatment whose dependence we need to establish, the treatment is exchangeable across years, and the footprint of the `storm`, which can affect multiple counties, is the underlying driver of any unit-level treatment.
+
+For additional details on specifying different designs see: [Describing the design](designs.md). For other methods of inputting the method see: [Design input](design_input.md).
 
 ## Simulated draws
 
-- Some treatment may arise from complex assignment processes and alternative treatment assignments  may be able to be simulated
-- For example, hurricanes arise from complex weather systems, but alternative weather patterns and hurricane assignment may be able to be simulated from weather simulators
-- For purposes where you have simulations of the treatment, which shows for a number of simulated treatment paths, the treatment assignment for each unit
+Some treatment may arise from complex assignment processes that can be simulated using knowledge of the underlying treatment assignment process.
 
-- [Show example of simulated draws]
-- Then can specify the design process with these draws directly
+For example, hurricanes arise from complex weather systems, but alternative weather patterns and hurricane assignment may be able to be simulated from weather simulator tools.
 
+If you have simulations of the treatment, you can provide a dataset where each row is a draw-group-time triple. For example, if we had a weather simulator for when a storm was to hit a county in a year, over many draws, we could provide the simulated data:
+
+```r
+head(draws, 12)
+#>    draw county year hit
+#> 1     1      1    1   1
+#> 2     1      2    1   1
+#> 3     1      3    1   0
+#> 4     1      4    1   0
+#> 5     1      5    1   0
+#> 6     1      6    1   0
+#> 7     1      1    2   0
+#> 8     1      2    2   0
+#> 9     1      3    2   1
+#> 10    1      4    2   1
+#> 11    1      5    2   1
+#> 12    1      6    2   0
+```
+
+Then we can specify the design process with these draws directly:
 ```r
 des <- cc_design(draws = draws, unit = "county", period = "year", treatment = "hit")
 ```
 
-
 ## Probability matrix
 
-- Useful for when treatment assignment has a known underlying distribution
-- Specify the joint treatment probability matrix $P$
-- [Show example of treatment matrix]
+If you know the underlying joint treatment distribution, then you can provide the package the joint treatment probability matrix $P$ directly.
+
+The joint treatment probability matrix shows the probability of individual treatment on the diagonal, and joint treatment on the off-diagonal:
 
 ```r
-des <- cc_design(probs = P, unit = "county", period = "year", treatment = "hit")
+P
+#>      A    B
+#> A 0.30 0.15
+#> B 0.15 0.20
+
+des <- cc_design(probs = P, unit = "county", treatment = "hit")
 ```
 
-- `P` is square and symmetric. Diagonal is the probability each unit-period is treated, off-diagonal is the joint probability
-- Row and column names are `unit:period`, or just the unit with no period
-- Dense matrix or a `Matrix` object
+In this example, County A has a 30% chance of being treated, and there's a 15% chance that A and B are both treated.
+
+`P` needs to be square and symmetric, with matching row and column names. It can be provided as either a dense matrix or a `Matrix` object.

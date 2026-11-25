@@ -1,7 +1,8 @@
 #' Design-weighted treatment effect from a fitted regression
 #'
 #' Estimates the average effect of a binary treatment over the regression's
-#' unit-periods whose treatment probability is strictly between 0 and 1. The regression supplies a prediction of each outcome with and
+#' unit-periods whose treatment probability is at least `trim` and strictly
+#' between 0 and 1. The regression supplies a prediction of each outcome with and
 #' without treatment; the design's treatment probabilities reweight what the
 #' regression leaves unexplained. The estimate is
 #'
@@ -25,6 +26,7 @@
 #'
 #' @inheritParams vcovCC
 #' @param estimator `"hajek"` (default) or `"ht"`.
+#' @inheritSection vcovCC Trimming
 #'
 #' @importFrom stats confint nobs vcov
 #' @return A `cc_fit` object with methods for `coef()`, `vcov()`, `confint()`,
@@ -32,10 +34,13 @@
 #'   variance is stored in `cc_variance`. When it is negative, `vcov()` is
 #'   `NA`, so standard errors, tests, and intervals are `NA`.
 #' @export
-cc_estimate <- function(fit, design, estimator = c("hajek", "ht"), data = NULL) {
+cc_estimate <- function(fit, design, estimator = c("hajek", "ht"), data = NULL,
+                        trim = 0.05) {
   call <- match.call()
   estimator <- match.arg(estimator)
-  m <- .cc_model(fit, design, data)
+  kept <- .cc_trim(fit, design, data, trim)
+  design <- kept$design
+  m <- .cc_model(kept$fit, design, kept$data)
   # Rows treated with probability 0 or 1 inform the regression but have no
   # comparison arm, so the average is over the rest.
   use <- !m$fixed
@@ -77,6 +82,8 @@ cc_estimate <- function(fit, design, estimator = c("hajek", "ht"), data = NULL) 
       cc_variance = variance,
       estimator = estimator,
       nobs = N,
+      trim = trim,
+      n_trimmed = kept$n_trimmed,
       n_components = design$prepared$n_components,
       design = design,
       call = call
@@ -132,6 +139,8 @@ summary.cc_fit <- function(object, ...) {
       estimator = object$estimator,
       coefficients = .cc_coef_table(object),
       nobs = object$nobs,
+      trim = object$trim,
+      n_trimmed = object$n_trimmed,
       n_components = object$n_components,
       design = object$design
     ),
@@ -148,6 +157,7 @@ print.summary.cc_fit <- function(x, digits = 4, ...) {
   cat("\nN =", x$nobs, " CC components =", x$n_components,
       " design:", x$design$type,
       if (x$design$type == "draws") paste0("(", x$design$n_draws, " draws)"), "\n")
+  .cat_trimmed(x$n_trimmed, x$trim)
   invisible(x)
 }
 

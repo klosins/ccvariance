@@ -3,8 +3,8 @@
 #' `cc_design()` turns a description of how treatment was assigned into the
 #' objects the connected-components (CC) estimator needs. There are three ways
 #' to describe the design. All three reduce to the same object: `P`, the matrix
-#' of joint treatment probabilities over unit-periods, with marginal
-#' probabilities on the diagonal.
+#' of joint treatment probabilities over unit-periods (over units, for `probs`),
+#' with marginal probabilities on the diagonal.
 #'
 #' 1. **Permutation formula**, `treatment ~ across | together`. The right-hand
 #'    side says what the shuffle moves things across; the part after `|` says
@@ -27,24 +27,28 @@
 #'    unit-period per draw and columns `draw`, `unit`, `period`, and
 #'    `treatment`. Unit-periods absent from a draw count as untreated in it.
 #' 3. **Probabilities**, `probs`. The matrix `P` itself, dense or a `Matrix`
-#'    object, with dimnames `paste(unit, period, sep = ":")` (or just the unit
-#'    when there is no period).
+#'    object, over units: `P[i, j]` is the probability that units `i` and `j`
+#'    are both treated. Row and column names are the units. There is one
+#'    treatment per unit, so the regression must have one row per unit.
 #'
 #' From `P` the design builds the 2N-by-2N joint probability matrix over
 #' treated and untreated cells, e.g. `Pr(D_i = 1, D_j = 0) = P_ii - P_ij`, and
 #' prepares the CC estimator with [prepare_cc_estimator()]. Unit-periods that
 #' are treated with probability 0 or 1 have no assignment variation. They are
 #' dropped from the design with a warning. Regressions may still include
-#' them: [vcovCC()] holds their treatment fixed.
+#' them: [vcovCC()] trims rows with probability 0 by default and holds the
+#' treatment of the rest fixed.
 #'
 #' @param data Panel data frame. Required for the permutation formula.
 #' @param formula Permutation formula (see Details).
 #' @param within Name of a stratum column. Labels are shuffled only within
 #'   strata. For `treatment ~ 1` and `treatment ~ 1 | cluster`.
 #' @param draws Long data frame of simulated assignments (see Details).
-#' @param probs Matrix of joint treatment probabilities `P`.
+#' @param probs Matrix of joint treatment probabilities between units (see
+#'   Details).
 #' @param unit Name of the unit column.
 #' @param period Name of the period column. Taken from `formula` when given.
+#'   Not used with `probs`.
 #' @param treatment Name of the treatment column in `draws`. Taken from
 #'   `formula` when given.
 #' @param tol Nonnegative threshold for declaring a pair jointly unobservable.
@@ -94,6 +98,10 @@ cc_design <- function(
     counts <- .draws_counts(draws, unit, period, treatment)
     type <- "draws"
   } else {
+    if (!is.null(period)) {
+      stop("`period` is not used with `probs`, which gives joint treatment ",
+           "probabilities between units.", call. = FALSE)
+    }
     counts <- .probs_counts(probs)
     type <- "probs"
   }

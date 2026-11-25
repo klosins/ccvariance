@@ -22,8 +22,11 @@
 #' @param B Number of redraws. With a design built from supplied draws, `NULL`
 #'   uses every draw once.
 #' @param compare A function taking a fit and returning a variance matrix, used
-#'   as a comparison row. Defaults to the fit's own standard errors. `NULL`
-#'   skips it.
+#'   as a comparison row and labelled by its code, e.g.
+#'   `\(f) vcov(f, vcov = ~county)` is labelled `vcov(f, vcov = ~county)`. A
+#'   named list of functions gives one row each, labelled by the names, e.g.
+#'   `list("Clustered by county" = \(f) vcov(f, vcov = ~county))`. Defaults to
+#'   the fit's own standard errors. `NULL` skips it.
 #'
 #' @return A `cc_sharp_null` object with the data frame `calibration`, the
 #'   matrix of redrawn estimates `estimates`, and the number of draws where
@@ -32,10 +35,15 @@
 #' @export
 cc_sharp_null <- function(fit, design, B = 999, residual = c("restricted", "plugin", "leaveout"),
                           bread = c("design", "sample"), level = 0.95,
-                          compare = stats::vcov, data = NULL) {
+                          compare = stats::vcov, data = NULL, trim = 0.05) {
+  compare <- .comparisons(compare, substitute(compare))
   residual <- match.arg(residual)
   bread <- match.arg(bread)
   .validate_conf_level(level)
+  kept <- .cc_trim(fit, design, data, trim)
+  fit <- kept$fit
+  design <- kept$design
+  data <- kept$data
   observed <- .cc_core(fit, design, residual, bread, data)
   if (is.null(design$redraw)) {
     stop("This design cannot generate assignments. Build it from the permutation formula ",
@@ -51,15 +59,15 @@ cc_sharp_null <- function(fit, design, B = 999, residual = c("restricted", "plug
   draws <- redrawn
   storage.mode(draws) <- storage.mode(m$data[[m$treatment]])
 
-  # Per draw and term: estimate, the three variance coefficients, and the
-  # comparison variance.
+  # Per draw and term: estimate, the three variance coefficients, and one row
+  # per comparison variance.
   one <- function(fit_b, data_b) {
     core <- .cc_core(fit_b, design, residual, bread, data_b)
-    other <- if (is.null(compare)) NA_real_ else diag(compare(fit_b))[terms]
+    others <- do.call(rbind, lapply(compare, function(variance) diag(variance(fit_b))[terms]))
     rbind(est = core$coef[terms], v0 = core$v0[terms], v1 = core$v1[terms],
-          v2 = core$v2[terms], other = other)
+          v2 = core$v2[terms], others)
   }
-  blank <- matrix(NA_real_, 5L, length(terms))
+  blank <- matrix(NA_real_, 4L + length(compare), length(terms))
   # ponytail: full refit per draw, simple and identical to what the user would
   # run; switch to FWL algebra on the stored model matrices if this is slow.
   sims <- vapply(seq_len(nrow(draws)), function(b) {
@@ -67,7 +75,8 @@ cc_sharp_null <- function(fit, design, B = 999, residual = c("restricted", "plug
     data_b[[m$treatment]] <- draws[b, ]
     tryCatch(suppressWarnings(one(.cc_refit(fit, data_b), data_b)), error = function(e) blank)
   }, blank)
-  dimnames(sims) <- list(c("est", "v0", "v1", "v2", "other"), terms, NULL)
+  other_rows <- sprintf("other%d", seq_along(compare))
+  dimnames(sims) <- list(c("est", "v0", "v1", "v2", other_rows), terms, NULL)
 
   crit <- stats::qnorm(1 - (1 - level) / 2)
   rows <- lapply(terms, function(term) {
@@ -84,8 +93,9 @@ cc_sharp_null <- function(fit, design, B = 999, residual = c("restricted", "plug
     }
     at <- function(d) s["v0", ok] + 2 * s["v1", ok] * d + s["v2", ok] * d^2
     out <- summarise("CC", at(delta), at(s["est", ok]))
-    if (!is.null(compare)) out <- rbind(out, summarise("comparison", s["other", ok], s["other", ok]))
-    out
+    others <- Map(function(label, row) summarise(label, s[row, ok], s[row, ok]),
+                  names(compare), other_rows)
+    do.call(rbind, unname(c(list(out), others)))
   })
 
   structure(
@@ -94,6 +104,7 @@ cc_sharp_null <- function(fit, design, B = 999, residual = c("restricted", "plug
       estimates = t(matrix(sims["est", , ], length(terms), dimnames = list(terms, NULL))),
       undefined = sum(is.na(sims["est", 1L, ])),
       B = nrow(draws), exhaustive = exhaustive, level = level,
+      trim = trim, n_trimmed = kept$n_trimmed,
       label = paste0(residual, " residuals, ", bread, " bread")
     ),
     class = "cc_sharp_null"
@@ -106,10 +117,30 @@ print.cc_sharp_null <- function(x, digits = 3, ...) {
   cat(if (x$exhaustive) "All " else "", x$B, " assignments, CC with ", x$label, "\n\n", sep = "")
   cat("Calibration (nominal coverage ", format(100 * x$level), "%)\n", sep = "")
   print(format(x$calibration, digits = digits), row.names = FALSE)
+  .cat_trimmed(x$n_trimmed, x$trim)
   if (x$undefined > 0L) {
     cat("\n", x$undefined, " draw(s) could not be computed and are left out.\n", sep = "")
   }
   invisible(x)
+}
+
+# The comparison functions as a named list. A single function is labelled by
+# the code the user wrote, or "comparison" when that is too long to print.
+.comparisons <- function(compare, code) {
+  if (is.null(compare)) return(list())
+  if (is.function(compare)) {
+    inline <- is.function(code) || (is.call(code) && identical(code[[1L]], quote(`function`)))
+    label <- paste(deparse(if (inline) body(compare) else code), collapse = " ")
+    compare <- stats::setNames(list(compare), if (nchar(label) > 40L) "comparison" else label)
+  }
+  labels <- names(compare)
+  if (!is.list(compare) || !all(vapply(compare, is.function, logical(1))) ||
+      length(labels) != length(compare) || anyNA(labels) || any(!nzchar(labels)) ||
+      anyDuplicated(c("CC", labels))) {
+    stop("`compare` must be a function, a list of functions with unique names other than ",
+         "\"CC\", or NULL.", call. = FALSE)
+  }
+  compare
 }
 
 # Refit the user's model on new data, in the environment it was fitted in.

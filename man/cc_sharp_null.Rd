@@ -12,12 +12,14 @@ cc_sharp_null(
   bread = c("design", "sample"),
   level = 0.95,
   compare = stats::vcov,
-  data = NULL
+  data = NULL,
+  trim = 0.05
 )
 }
 \arguments{
-\item{fit}{An \code{lm} or \code{feols} fit. For \code{vcovCC()}, a \code{\link[=cc_estimate]{cc_estimate()}} fit is also
-accepted and returns its 1-by-1 variance.}
+\item{fit}{An \code{lm} or \code{feols} fit. \code{vcovCC()} and \code{cc_summary()} also accept
+a \code{\link[=cc_estimate]{cc_estimate()}} fit on its own, with its variance, design, and trimming
+already set.}
 
 \item{design}{A \code{\link[=cc_design]{cc_design()}} object whose treatment is a regressor in
 \code{fit}. Every row of the regression must be a unit-period the design was
@@ -34,11 +36,17 @@ uses every draw once.}
 \item{level}{Confidence level.}
 
 \item{compare}{A function taking a fit and returning a variance matrix, used
-as a comparison row. Defaults to the fit's own standard errors. \code{NULL}
-skips it.}
+as a comparison row and labelled by its code, e.g.
+\verb{\\(f) vcov(f, vcov = ~county)} is labelled \code{vcov(f, vcov = ~county)}. A
+named list of functions gives one row each, labelled by the names, e.g.
+\verb{list("Clustered by county" = \\(f) vcov(f, vcov = ~county))}. Defaults to
+the fit's own standard errors. \code{NULL} skips it.}
 
 \item{data}{The data the model was fitted on, one row per observation used.
 Only needed when it cannot be recovered from the fit.}
+
+\item{trim}{Rows with treatment probability below \code{trim} are dropped. The
+default is 0.05. \code{0} drops nothing.}
 }
 \value{
 A \code{cc_sharp_null} object with the data frame \code{calibration}, the

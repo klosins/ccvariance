@@ -11,7 +11,8 @@ vcovCC(
   design,
   residual = c("restricted", "plugin", "leaveout"),
   bread = c("design", "sample"),
-  data = NULL
+  data = NULL,
+  trim = 0.05
 )
 
 cc_confint(
@@ -20,7 +21,8 @@ cc_confint(
   residual = c("restricted", "plugin", "leaveout"),
   bread = c("design", "sample"),
   level = 0.95,
-  data = NULL
+  data = NULL,
+  trim = 0.05
 )
 
 cc_summary(
@@ -29,12 +31,14 @@ cc_summary(
   residual = c("restricted", "plugin", "leaveout"),
   bread = c("design", "sample"),
   level = 0.95,
-  data = NULL
+  data = NULL,
+  trim = 0.05
 )
 }
 \arguments{
-\item{fit}{An \code{lm} or \code{feols} fit. For \code{vcovCC()}, a \code{\link[=cc_estimate]{cc_estimate()}} fit is also
-accepted and returns its 1-by-1 variance.}
+\item{fit}{An \code{lm} or \code{feols} fit. \code{vcovCC()} and \code{cc_summary()} also accept
+a \code{\link[=cc_estimate]{cc_estimate()}} fit on its own, with its variance, design, and trimming
+already set.}
 
 \item{design}{A \code{\link[=cc_design]{cc_design()}} object whose treatment is a regressor in
 \code{fit}. Every row of the regression must be a unit-period the design was
@@ -48,6 +52,9 @@ treatment is held fixed.}
 \item{data}{The data the model was fitted on, one row per observation used.
 Only needed when it cannot be recovered from the fit.}
 
+\item{trim}{Rows with treatment probability below \code{trim} are dropped. The
+default is 0.05. \code{0} drops nothing.}
+
 \item{level}{Confidence level.}
 }
 \value{
@@ -55,13 +62,16 @@ Only needed when it cannot be recovered from the fit.}
 fixed effects excluded). \code{cc_confint()}: a data frame with \code{term},
 \code{lower}, \code{upper}, and \code{type} (\code{"interval"}, \code{"unbounded"}, or \code{"empty"}).
 \code{cc_summary()}: a \code{cc_summary} object holding the coefficient table
-(\verb{$tidy}), the fit's statistics (\verb{$glance}), and the matrix (\verb{$vcov}).
+(\verb{$tidy}), the fit's statistics (\verb{$glance}), the matrix (\verb{$vcov}), the
+regression after trimming (\verb{$fit}), and the number of rows dropped
+(\verb{$n_trimmed}).
 }
 \description{
 Connected-components (CC) standard errors for a regression you have already
 fitted with \code{\link[stats:lm]{stats::lm()}} or \code{fixest::feols()}. The point estimates are the
-fit's own. The design from \code{\link[=cc_design]{cc_design()}} supplies the assignment
-probabilities that weight the variance.
+fit's own, refitted without low-probability rows (see Trimming). The design
+from \code{\link[=cc_design]{cc_design()}} supplies the assignment probabilities that weight the
+variance.
 }
 \details{
 \itemize{
@@ -99,3 +109,16 @@ treatment probabilities and the fixed controls.
 The default, restricted residuals with the design bread, had the smallest
 variance bias and best worst-case coverage in simulations.
 }
+\section{Trimming}{
+
+Rows whose treatment probability under the design is below \code{trim} are
+dropped, including rows that are never treated. There is no upper cutoff.
+The regression is refitted on the remaining rows, and the connected
+components are recomputed on the remaining unit-periods. The assignment
+process is unchanged. Estimates and standard errors are for the remaining
+rows, so they differ from \code{fit} when any row is dropped. \code{vcovCC()} returns
+the variance of the refitted coefficients: pair it with the \verb{$fit} element
+of \code{cc_summary()}, or set \code{trim = 0} to get the variance for \code{fit} as
+supplied.
+}
+

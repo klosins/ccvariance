@@ -120,6 +120,27 @@ test_that("broom, lmtest, and modelsummary work with cc_fit", {
                                              output = "data.frame"))
 })
 
+test_that("cc_summary reports a cc_estimate fit with confidence intervals", {
+  for (fit in list(fit_ht, fit_hajek)) {
+    s <- cc_summary(fit, level = 0.9)
+    expect_equal(s$tidy$estimate, unname(coef(fit)))
+    expect_equal(s$tidy$std.error, sqrt(vcov(fit)[1, 1]))
+    expect_equal(c(s$tidy$conf.low, s$tidy$conf.high), unname(confint(fit, level = 0.9)[1, ]))
+    expect_equal(s$nobs, nobs(fit))
+  }
+  expect_output(print(cc_summary(fit_ht)), "Horvitz-Thompson treatment effect.*95% low")
+  expect_output(print(cc_summary(fit_hajek, level = 0.9)), "Hajek treatment effect.*90% low")
+  expect_equal(names(cc_summary(fit_hajek)$tidy), names(cc_summary(raw, design)$tidy))
+  expect_error(cc_summary(fit_hajek, trim = 0), "Set `trim` in `cc_estimate\\(\\)`")
+  expect_error(cc_summary(fit_hajek, residual = "plugin"), "do not apply")
+  expect_error(cc_summary(fit_hajek, level = 2), "Confidence level")
+
+  skip_if_not_installed("modelsummary")
+  tab <- modelsummary::modelsummary(list(reg = cc_summary(raw, design), Hajek = cc_summary(fit_hajek)),
+                                    statistic = "conf.int", output = "data.frame")
+  expect_true(any(grepl("CC (Hajek)", tab$Hajek, fixed = TRUE)))
+})
+
 test_that("cc_estimate rejects malformed inputs", {
   expect_error(cc_estimate(employment ~ hit, design), "`lm` or `feols`")
   expect_error(cc_estimate(raw, list()), "cc_design")
@@ -142,6 +163,7 @@ test_that("a negative CC variance gives NA standard errors, not zero or NaN", {
   expect_identical(vcovCC(fit), vcov(fit))
   expect_true(all(is.na(summary(fit)$coefficients[, -1])))
   expect_true(all(is.na(confint(fit))))
+  expect_output(print(cc_summary(fit)), "NA")
   tidy_fit <- tidy.cc_fit(fit, conf.int = TRUE)
   expect_true(all(is.na(tidy_fit[c("std.error", "statistic", "p.value", "conf.low", "conf.high")])))
   expect_false(is.na(coef(fit)))

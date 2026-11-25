@@ -46,8 +46,38 @@ test_that("sharp-null check reproduces refits over an enumerated design", {
   expect_equal(cal$null_mean[1L], mean(manual, na.rm = TRUE))
   expect_equal(cal$sd[1L], sd(manual, na.rm = TRUE))
   expect_null(sn$p_values)
-  expect_setequal(cal$method, c("CC", "comparison"))
+  expect_equal(cal$method, c("CC", "stats::vcov"))
   expect_output(print(sn), "Sharp-null check")
+})
+
+test_that("comparisons are labelled by their code or by name", {
+  des <- suppressWarnings(cc_design(draws = toy_draws, unit = "county", period = "year",
+                                    treatment = "hit"))
+  panel <- toy_panel()
+  panel <- panel[toy_keys(panel) %in% des$keys, ]
+  set.seed(5)
+  panel$y <- rnorm(nrow(panel)) + panel$county
+  fit <- lm(y ~ hit, panel)
+  run <- function(...) suppressWarnings(
+    cc_sharp_null(fit, des, B = NULL, residual = "plugin", bread = "sample", ...)
+  )$calibration
+  double <- function(f) 2 * vcov(f)
+
+  expect_equal(run(compare = \(f) vcov(f))$method, c("CC", "vcov(f)"))
+  expect_equal(run(compare = double)$method, c("CC", "double"))
+  expect_equal(run(compare = function(f) { v <- vcov(f); rownames(v) <- colnames(v); v })$method[2L],
+               "comparison")
+  expect_equal(run(compare = NULL)$method, "CC")
+
+  # A named list: one row per function, each with its own variance.
+  both <- run(compare = list("Usual" = vcov, "Twice usual" = double))
+  expect_equal(both$method, c("CC", "Usual", "Twice usual"))
+  expect_equal(both[2L, -2L], run()[2L, -2L])
+  expect_equal(both$bias[3L] + 1, 2 * (both$bias[2L] + 1))
+
+  for (bad in list("vcov", list(vcov), list(CC = vcov), list(a = vcov, a = vcov), list(a = 1))) {
+    expect_error(run(compare = bad), "`compare` must be")
+  }
 })
 
 test_that("designs without a sampler are refused", {

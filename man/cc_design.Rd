@@ -23,11 +23,13 @@ cc_design(
 
 \item{draws}{Long data frame of simulated assignments (see Details).}
 
-\item{probs}{Matrix of joint treatment probabilities \code{P}.}
+\item{probs}{Matrix of joint treatment probabilities between units (see
+Details).}
 
 \item{unit}{Name of the unit column.}
 
-\item{period}{Name of the period column. Taken from \code{formula} when given.}
+\item{period}{Name of the period column. Taken from \code{formula} when given.
+Not used with \code{probs}.}
 
 \item{treatment}{Name of the treatment column in \code{draws}. Taken from
 \code{formula} when given.}
@@ -44,8 +46,8 @@ A \code{cc_design} object.
 \code{cc_design()} turns a description of how treatment was assigned into the
 objects the connected-components (CC) estimator needs. There are three ways
 to describe the design. All three reduce to the same object: \code{P}, the matrix
-of joint treatment probabilities over unit-periods, with marginal
-probabilities on the diagonal.
+of joint treatment probabilities over unit-periods (over units, for \code{probs}),
+with marginal probabilities on the diagonal.
 }
 \details{
 \enumerate{
@@ -72,8 +74,9 @@ a stratified or matched-pair trial.
 unit-period per draw and columns \code{draw}, \code{unit}, \code{period}, and
 \code{treatment}. Unit-periods absent from a draw count as untreated in it.
 \item \strong{Probabilities}, \code{probs}. The matrix \code{P} itself, dense or a \code{Matrix}
-object, with dimnames \code{paste(unit, period, sep = ":")} (or just the unit
-when there is no period).
+object, over units: \code{P[i, j]} is the probability that units \code{i} and \code{j}
+are both treated. Row and column names are the units. There is one
+treatment per unit, so the regression must have one row per unit.
 }
 
 From \code{P} the design builds the 2N-by-2N joint probability matrix over
@@ -81,5 +84,6 @@ treated and untreated cells, e.g. \code{Pr(D_i = 1, D_j = 0) = P_ii - P_ij}, and
 prepares the CC estimator with \code{\link[=prepare_cc_estimator]{prepare_cc_estimator()}}. Unit-periods that
 are treated with probability 0 or 1 have no assignment variation. They are
 dropped from the design with a warning. Regressions may still include
-them: \code{\link[=vcovCC]{vcovCC()}} holds their treatment fixed.
+them: \code{\link[=vcovCC]{vcovCC()}} trims rows with probability 0 by default and holds the
+treatment of the rest fixed.
 }
