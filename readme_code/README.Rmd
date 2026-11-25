@@ -65,7 +65,7 @@ For our storm example, we might assume that any given storm could occur in any y
 
 ### Specifying the treatment assignment in `ccvariance`
 
-We now use the first package from this package, `cc_design`, where we specify the data, the design approach, and the other units in the estimation.
+We now use the first function from this package, `cc_design`, where we specify the data, the design approach, and the other units in the estimation.
 
 The key approach is specifying a formula of the design approach. For the storms example, our design process is `hit ~ year | storm`.  This says that the `hit` variable is the treatment whose dependence we need to establish, the treatment is exchangeable across years, and the footprint of the `storm`, which can affect multiple counties, is the underlying driver of any unit-level treatment. It is because of this underlying dependence that a storm can affect multiple counties that clustered standard errors can misstate the estimate precision.
 

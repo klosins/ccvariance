@@ -83,7 +83,7 @@ storms are exchangeable across years.
 
 ### Specifying the treatment assignment in `ccvariance`
 
-We now use the first package from this package, `cc_design`, where we
+We now use the first function from this package, `cc_design`, where we
 specify the data, the design approach, and the other units in the
 estimation.
 
