@@ -83,9 +83,9 @@ storms are exchangeable across years.
 
 ### Specifying the treatment assignment in `ccvariance`
 
-With this in mind, we now use the first package from this package,
-`cc_design`, where we specify the data, the design approach, and the
-other units in the estimation.
+We now use the first package from this package, `cc_design`, where we
+specify the data, the design approach, and the other units in the
+estimation.
 
 The key approach is specifying a formula of the design approach. For the
 storms example, our design process is `hit ~ year | storm`. This says
