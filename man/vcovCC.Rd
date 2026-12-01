@@ -4,6 +4,7 @@
 \alias{vcovCC}
 \alias{cc_confint}
 \alias{cc_summary}
+\alias{print.cc_summary}
 \title{CC inference for a fitted regression}
 \usage{
 vcovCC(
@@ -34,6 +35,8 @@ cc_summary(
   data = NULL,
   trim = 0.05
 )
+
+\method{print}{cc_summary}(x, digits = 4, ...)
 }
 \arguments{
 \item{fit}{An \code{lm} or \code{feols} fit. \code{vcovCC()} and \code{cc_summary()} also accept
@@ -56,6 +59,12 @@ Only needed when it cannot be recovered from the fit.}
 default is 0.05. \code{0} drops nothing.}
 
 \item{level}{Confidence level.}
+
+\item{x}{A \code{cc_summary} object to print.}
+
+\item{digits}{Number of significant digits used when printing.}
+
+\item{...}{Additional arguments passed to \code{\link[stats:printCoefmat]{stats::printCoefmat()}}.}
 }
 \value{
 \code{vcovCC()}: a variance matrix for the fit's coefficients (absorbed
@@ -64,7 +73,7 @@ fixed effects excluded). \code{cc_confint()}: a data frame with \code{term},
 \code{cc_summary()}: a \code{cc_summary} object holding the coefficient table
 (\verb{$tidy}), the fit's statistics (\verb{$glance}), the matrix (\verb{$vcov}), the
 regression after trimming (\verb{$fit}), and the number of rows dropped
-(\verb{$n_trimmed}).
+(\verb{$n_trimmed}). The print method returns its input invisibly.
 }
 \description{
 Connected-components (CC) standard errors for a regression you have already
@@ -105,9 +114,6 @@ expectation under the design, \verb{E[X'X]}, which depends only on the
 treatment probabilities and the fixed controls.
 \item \code{bread = "sample"}: the usual \verb{(X'X)^-1}.
 }
-
-The default, restricted residuals with the design bread, had the smallest
-variance bias and best worst-case coverage in simulations.
 }
 \section{Trimming}{
 

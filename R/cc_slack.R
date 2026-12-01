@@ -1,8 +1,12 @@
 #' Connected-components slack matrix
 #'
+#' Assigns weight 1 to pairs in the same component and `-1 / (C - 1)` to
+#' pairs in different components, where `C` is the number of components.
+#' At least two components are required.
+#'
 #' @param components Integer vector of connected-component memberships.
 #'
-#' @return The paper's slack matrix `S`, with 1 within components and
+#' @return The slack matrix `S`, with 1 within components and
 #'   `-1 / (C - 1)` across components.
 #' @export
 cc_slack_matrix <- function(components) {

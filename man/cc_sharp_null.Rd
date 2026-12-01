@@ -2,6 +2,7 @@
 % Please edit documentation in R/cc_sharp_null.R
 \name{cc_sharp_null}
 \alias{cc_sharp_null}
+\alias{print.cc_sharp_null}
 \title{Sharp-null calibration check}
 \usage{
 cc_sharp_null(
@@ -15,6 +16,8 @@ cc_sharp_null(
   data = NULL,
   trim = 0.05
 )
+
+\method{print}{cc_sharp_null}(x, digits = 3, ...)
 }
 \arguments{
 \item{fit}{An \code{lm} or \code{feols} fit. \code{vcovCC()} and \code{cc_summary()} also accept
@@ -47,18 +50,25 @@ Only needed when it cannot be recovered from the fit.}
 
 \item{trim}{Rows with treatment probability below \code{trim} are dropped. The
 default is 0.05. \code{0} drops nothing.}
+
+\item{x}{A \code{cc_sharp_null} object to print.}
+
+\item{digits}{Number of significant digits used when printing.}
+
+\item{...}{Unused.}
 }
 \value{
 A \code{cc_sharp_null} object with the data frame \code{calibration}, the
 matrix of redrawn estimates \code{estimates}, and the number of draws where
 the regression could not be computed, \code{undefined}. Those draws are left
-out of the calibration.
+out of the calibration. The print method returns its input invisibly.
 }
 \description{
 Holds outcomes fixed, redraws treatment from the design, and refits the
 regression on each draw. Under the sharp null that treatment affects no
-one, this is the exact distribution of the estimate, so it shows how the
-CC standard errors behave for this regression, data, and design.
+one, these draws sample the randomisation distribution of the estimate.
+They show how the CC standard errors behave for this regression, data,
+and design.
 }
 \details{
 For each coefficient that moves with treatment it reports: \code{null_mean},
@@ -70,7 +80,6 @@ variance of the estimate across draws, minus one. \code{coverage}, the share of
 draws whose confidence set contains \code{null_mean}. \code{reject_zero}, the share
 of draws rejecting a zero coefficient.
 
-The check covers the zero-effect case only. With restricted residuals and
-the propensity among the controls, that is the case the scores are built
-to get right.
+The check covers the zero-effect case only; it does not assess calibration
+when treatment effects are nonzero.
 }

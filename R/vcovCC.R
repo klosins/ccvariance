@@ -35,9 +35,6 @@
 #'   treatment probabilities and the fixed controls.
 #' * `bread = "sample"`: the usual `(X'X)^-1`.
 #'
-#' The default, restricted residuals with the design bread, had the smallest
-#' variance bias and best worst-case coverage in simulations.
-#'
 #' @param fit An `lm` or `feols` fit. `vcovCC()` and `cc_summary()` also accept
 #'   a [cc_estimate()] fit on its own, with its variance, design, and trimming
 #'   already set.
@@ -52,6 +49,9 @@
 #' @param level Confidence level.
 #' @param trim Rows with treatment probability below `trim` are dropped. The
 #'   default is 0.05. `0` drops nothing.
+#' @param x A `cc_summary` object to print.
+#' @param digits Number of significant digits used when printing.
+#' @param ... Additional arguments passed to [stats::printCoefmat()].
 #'
 #' @section Trimming:
 #' Rows whose treatment probability under the design is below `trim` are
@@ -70,7 +70,7 @@
 #'   `cc_summary()`: a `cc_summary` object holding the coefficient table
 #'   (`$tidy`), the fit's statistics (`$glance`), the matrix (`$vcov`), the
 #'   regression after trimming (`$fit`), and the number of rows dropped
-#'   (`$n_trimmed`).
+#'   (`$n_trimmed`). The print method returns its input invisibly.
 #' @export
 vcovCC <- function(
   fit,
@@ -226,6 +226,7 @@ cc_summary <- function(
   )
 }
 
+#' @rdname vcovCC
 #' @export
 print.cc_summary <- function(x, digits = 4, ...) {
   cat(x$title, "\n\n", sep = "")
@@ -358,6 +359,7 @@ print.cc_summary <- function(x, digits = 4, ...) {
 # Tolerance keeps probabilities equal to `trim` up to roundoff, e.g. 1/20.
 .below_trim <- function(p, trim) p < trim - 1e-9
 
+# Require a scalar trimming threshold in [0, 1).
 .validate_trim <- function(trim) {
   if (
     !is.numeric(trim) ||
@@ -370,6 +372,7 @@ print.cc_summary <- function(x, digits = 4, ...) {
   }
 }
 
+# Report the number of rows dropped before refitting, when any were dropped.
 .message_trimmed <- function(n, trim) {
   if (n > 0L) {
     message(
@@ -382,14 +385,15 @@ print.cc_summary <- function(x, digits = 4, ...) {
   }
 }
 
+# Add the trimming count and threshold to printed summaries.
 .cat_trimmed <- function(n, trim) {
   if (n > 0L) {
     cat(n, "row(s) with treatment probability below", trim, "dropped.\n")
   }
 }
 
-# Everything the three front ends share: coefficients, the score pieces, and
-# the CC quadratic forms.
+# Compute coefficients, score contributions, and CC quadratic forms shared by
+# vcovCC(), cc_confint(), and cc_summary().
 #
 # For coefficient j at null b, observation i contributes
 #   La[i, j] + (coef_j - b) * Lu[i, j].
@@ -414,7 +418,8 @@ print.cc_summary <- function(x, digits = 4, ...) {
       crossprod(sqrt(w * m$p * (1 - m$p)) * (m$X1 - m$X0))
     Gi <- solve(G)
     # Realised regressors minus the fixed-effect projection of their
-    # expectation, then rescaled to the sample sum of squares as in the memos.
+    # expectation, then rescaled by the ratio of sample to design inverse
+    # Gram matrix diagonal entries.
     H <- sweep((m$X - (EX - EXt)) %*% Gi, 2L, diag(Bs) / diag(Gi), "*")
   } else {
     H <- Hs
@@ -493,8 +498,7 @@ print.cc_summary <- function(x, digits = 4, ...) {
 
 # Prediction error for each observation from the fit that omits its whole
 # connected component: (I - P_cc)^-1 e_c, with P the hat matrix.
-# ponytail: dense hat matrix including fixed-effect dummies, O(N^2) memory like
-# the CC weights themselves; move to per-component refits if N gets large.
+# The dense hat matrix includes fixed-effect dummies and uses O(N^2) memory.
 .cc_leaveout_residuals <- function(m, design) {
   dummies <- lapply(m$fe, function(id) outer(id, sort(unique(id)), "==") + 0)
   R <- sqrt(m$w) * do.call(cbind, c(list(m$X), dummies))

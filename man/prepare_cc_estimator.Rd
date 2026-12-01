@@ -7,15 +7,17 @@
 prepare_cc_estimator(EZZ, tol = 0)
 }
 \arguments{
-\item{EZZ}{Square matrix of second-order probabilities.}
+\item{EZZ}{Square, symmetric matrix of joint observation probabilities.
+Entry \verb{[k, l]} is the probability that cells \code{k} and \code{l} are both
+observed. Diagonal entries are marginal probabilities and must be positive.}
 
 \item{tol}{Nonnegative threshold for declaring a pair jointly unobservable.}
 }
 \value{
-A named list containing the paper's graph, its components, \code{V}, \code{S},
+A named list containing the graph, its components, \code{V}, \code{S},
 and the final CC weight matrix \code{V + S}.
 }
 \description{
-This follows the paper's construction in order:
+Computes the matrices needed for CC variance estimation in order:
 \verb{EZZ -> joint unobservability graph -> connected components -> slack matrix -> CC weight matrix (V + S)}.
 }

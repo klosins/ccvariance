@@ -7,13 +7,16 @@
 cc_weight_matrix(EZZ, tol = 0)
 }
 \arguments{
-\item{EZZ}{Square matrix of second-order probabilities.}
+\item{EZZ}{Square, symmetric matrix of joint observation probabilities.
+Entry \verb{[k, l]} is the probability that cells \code{k} and \code{l} are both
+observed. Diagonal entries are marginal probabilities and must be positive.}
 
 \item{tol}{Nonnegative threshold for declaring a pair jointly unobservable.}
 }
 \value{
-The matrix of paper weights \code{V + S}.
+The matrix \code{V + S}, as computed by \code{\link[=prepare_cc_estimator]{prepare_cc_estimator()}}.
 }
 \description{
-CC weight matrix
+Adds the Horvitz-Thompson covariance weights to the connected-components
+slack matrix computed from \code{EZZ}.
 }

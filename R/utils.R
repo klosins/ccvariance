@@ -1,3 +1,5 @@
+# Check joint observation probabilities for symmetry, positive marginals,
+# and pairwise probability bounds.
 .validate_ezz <- function(EZZ) {
   if (!is.matrix(EZZ)) {
     stop("`EZZ` must be a matrix.", call. = FALSE)
@@ -35,6 +37,7 @@
   invisible(EZZ)
 }
 
+# Require a finite, nonnegative scalar threshold for joint unobservability.
 .validate_tol <- function(tol) {
   if (!is.numeric(tol) || length(tol) != 1L || !is.finite(tol) || tol < 0) {
     stop("`tol` must be one nonnegative number.", call. = FALSE)
@@ -43,6 +46,7 @@
   invisible(tol)
 }
 
+# Validate K positive integer component labels and return integer storage.
 .normalize_components <- function(components, K) {
   if (!is.numeric(components) || length(components) != K || anyNA(components)) {
     stop("`components` must be a length-K numeric vector with no missing values.", call. = FALSE)
@@ -60,15 +64,19 @@
   components
 }
 
+# Count members of each component, ordered by increasing component label.
 .component_sizes <- function(components) {
   tab <- table(components)
   as.integer(tab[match(sort(unique(components)), as.integer(names(tab)))])
 }
 
+# Count distinct component labels.
 .component_count <- function(components) {
   length(unique(components))
 }
 
+# Validate outcomes, exposure labels, and probabilities for a two-exposure
+# contrast; return the inputs with exposure labels stored as character values.
 .validate_ate_inputs <- function(outcome, exposure, probability_a, probability_b, exposure_a, exposure_b) {
   N <- length(outcome)
   if (!is.numeric(outcome) || N == 0L || any(!is.finite(outcome))) {

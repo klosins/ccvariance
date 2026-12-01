@@ -14,5 +14,6 @@ An integer vector assigning each node to a connected component. The
 vector carries attributes \code{count} and \code{sizes}.
 }
 \description{
-Connected components of a graph
+Groups nodes that can be reached from one another by following edges.
+Isolated nodes each form their own component.
 }

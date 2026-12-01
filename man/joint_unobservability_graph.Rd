@@ -7,7 +7,9 @@
 joint_unobservability_graph(EZZ, tol = 0)
 }
 \arguments{
-\item{EZZ}{Square matrix of second-order probabilities.}
+\item{EZZ}{Square, symmetric matrix of joint observation probabilities.
+Entry \verb{[k, l]} is the probability that cells \code{k} and \code{l} are both
+observed. Diagonal entries are marginal probabilities and must be positive.}
 
 \item{tol}{Nonnegative threshold for declaring a pair jointly unobservable.}
 }
@@ -16,7 +18,7 @@ A symmetric logical adjacency matrix. \code{TRUE} means an edge in the
 joint unobservability graph. The diagonal is always \code{FALSE}.
 }
 \description{
-The paper's joint unobservability graph has one node for each unit-exposure
+The joint unobservability graph has one node for each unit-exposure
 cell. Nodes \code{k} and \code{l} share an edge when \code{EZZ[k, l] = 0}, meaning that the
 two cells can never be observed together. \code{tol = 0} implements that exact
 definition.

@@ -2,8 +2,9 @@
 #'
 #' Holds outcomes fixed, redraws treatment from the design, and refits the
 #' regression on each draw. Under the sharp null that treatment affects no
-#' one, this is the exact distribution of the estimate, so it shows how the
-#' CC standard errors behave for this regression, data, and design.
+#' one, these draws sample the randomisation distribution of the estimate.
+#' They show how the CC standard errors behave for this regression, data,
+#' and design.
 #'
 #' For each coefficient that moves with treatment it reports: `null_mean`,
 #' the coefficient's value under the sharp null. It is zero when the controls
@@ -14,9 +15,8 @@
 #' draws whose confidence set contains `null_mean`. `reject_zero`, the share
 #' of draws rejecting a zero coefficient.
 #'
-#' The check covers the zero-effect case only. With restricted residuals and
-#' the propensity among the controls, that is the case the scores are built
-#' to get right.
+#' The check covers the zero-effect case only; it does not assess calibration
+#' when treatment effects are nonzero.
 #'
 #' @inheritParams vcovCC
 #' @param B Number of redraws. With a design built from supplied draws, `NULL`
@@ -27,11 +27,14 @@
 #'   named list of functions gives one row each, labelled by the names, e.g.
 #'   `list("Clustered by county" = \(f) vcov(f, vcov = ~county))`. Defaults to
 #'   the fit's own standard errors. `NULL` skips it.
+#' @param x A `cc_sharp_null` object to print.
+#' @param digits Number of significant digits used when printing.
+#' @param ... Unused.
 #'
 #' @return A `cc_sharp_null` object with the data frame `calibration`, the
 #'   matrix of redrawn estimates `estimates`, and the number of draws where
 #'   the regression could not be computed, `undefined`. Those draws are left
-#'   out of the calibration.
+#'   out of the calibration. The print method returns its input invisibly.
 #' @export
 cc_sharp_null <- function(fit, design, B = 999, residual = c("restricted", "plugin", "leaveout"),
                           bread = c("design", "sample"), level = 0.95,
@@ -68,8 +71,7 @@ cc_sharp_null <- function(fit, design, B = 999, residual = c("restricted", "plug
           v2 = core$v2[terms], others)
   }
   blank <- matrix(NA_real_, 4L + length(compare), length(terms))
-  # ponytail: full refit per draw, simple and identical to what the user would
-  # run; switch to FWL algebra on the stored model matrices if this is slow.
+  # Refit the regression after replacing treatment with each assignment.
   sims <- vapply(seq_len(nrow(draws)), function(b) {
     data_b <- m$data
     data_b[[m$treatment]] <- draws[b, ]
@@ -111,6 +113,7 @@ cc_sharp_null <- function(fit, design, B = 999, residual = c("restricted", "plug
   )
 }
 
+#' @rdname cc_sharp_null
 #' @export
 print.cc_sharp_null <- function(x, digits = 3, ...) {
   cat("Sharp-null check: outcomes fixed, treatment redrawn from the design\n")

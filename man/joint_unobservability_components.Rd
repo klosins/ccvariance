@@ -7,14 +7,17 @@
 joint_unobservability_components(EZZ, tol = 0)
 }
 \arguments{
-\item{EZZ}{Square matrix of second-order probabilities.}
+\item{EZZ}{Square, symmetric matrix of joint observation probabilities.
+Entry \verb{[k, l]} is the probability that cells \code{k} and \code{l} are both
+observed. Diagonal entries are marginal probabilities and must be positive.}
 
 \item{tol}{Nonnegative threshold for declaring a pair jointly unobservable.}
 }
 \value{
-The connected-component membership vector for the graph defined in
-the paper, with attributes \code{count}, \code{sizes}, and \code{tol}.
+An integer membership vector with attributes \code{count}, \code{sizes},
+and \code{tol}.
 }
 \description{
-Components of the joint unobservability graph
+Builds the graph with \code{\link[=joint_unobservability_graph]{joint_unobservability_graph()}} and returns each
+cell's connected-component membership.
 }

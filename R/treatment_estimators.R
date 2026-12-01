@@ -1,5 +1,8 @@
 #' Horvitz--Thompson estimate of a two-exposure contrast
 #'
+#' Weights each observed outcome by the inverse probability of its exposure
+#' and divides each exposure total by the number of analysis units.
+#'
 #' @param outcome Numeric vector of observed outcomes, one per analysis unit.
 #' @param exposure Realized exposure label for each unit.
 #' @param probability_a Probability that each unit realizes `exposure_a` under
@@ -9,7 +12,7 @@
 #' @param exposure_a Label for the first exposure level.
 #' @param exposure_b Label for the second exposure level.
 #'
-#' @return The Horvitz--Thompson estimate of the weighted mean difference, exposure A
+#' @return The Horvitz--Thompson estimate of the mean difference, exposure A
 #'   minus exposure B.
 #' @export
 ht_estimate <- function(outcome, exposure, probability_a, probability_b, exposure_a, exposure_b) {
@@ -21,6 +24,10 @@ ht_estimate <- function(outcome, exposure, probability_a, probability_b, exposur
 }
 
 #' Hájek estimate of a two-exposure contrast
+#'
+#' Computes an inverse-probability weighted mean within each exposure and
+#' subtracts the mean for exposure B from that for exposure A. Both exposures
+#' must be represented in the observed data.
 #'
 #' @inheritParams ht_estimate
 #'

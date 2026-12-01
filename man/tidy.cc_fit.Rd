@@ -2,7 +2,7 @@
 % Please edit documentation in R/cc_estimate.R
 \name{tidy.cc_fit}
 \alias{tidy.cc_fit}
-\title{Tidy a cc_fit}
+\title{Coefficient table for a design-weighted treatment effect}
 \usage{
 \method{tidy}{cc_fit}(x, conf.int = FALSE, conf.level = 0.95, ...)
 }
@@ -15,6 +15,11 @@
 
 \item{...}{Unused.}
 }
+\value{
+A data frame with columns \code{term}, \code{estimate}, \code{std.error},
+\code{statistic}, and \code{p.value}, plus \code{conf.low} and \code{conf.high} when requested.
+}
 \description{
-Tidy a cc_fit
+Returns the estimate, CC standard error, z statistic, and two-sided normal
+p-value from a \code{\link[=cc_estimate]{cc_estimate()}} result, with optional confidence limits.
 }

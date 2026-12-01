@@ -1,12 +1,12 @@
 #' Prepare the connected-components estimator
 #'
-#' This follows the paper's construction in order:
+#' Computes the matrices needed for CC variance estimation in order:
 #' `EZZ -> joint unobservability graph -> connected components -> slack matrix
 #' -> CC weight matrix (V + S)`.
 #'
 #' @inheritParams joint_unobservability_graph
 #'
-#' @return A named list containing the paper's graph, its components, `V`, `S`,
+#' @return A named list containing the graph, its components, `V`, `S`,
 #'   and the final CC weight matrix `V + S`.
 #' @export
 prepare_cc_estimator <- function(EZZ, tol = 0) {
@@ -38,9 +38,12 @@ prepare_cc_estimator <- function(EZZ, tol = 0) {
 
 #' CC weight matrix
 #'
+#' Adds the Horvitz-Thompson covariance weights to the connected-components
+#' slack matrix computed from `EZZ`.
+#'
 #' @inheritParams joint_unobservability_graph
 #'
-#' @return The matrix of paper weights `V + S`.
+#' @return The matrix `V + S`, as computed by [prepare_cc_estimator()].
 #' @export
 cc_weight_matrix <- function(EZZ, tol = 0) {
   prepare_cc_estimator(EZZ, tol = tol)$cc_weight_matrix

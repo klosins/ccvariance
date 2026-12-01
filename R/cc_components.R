@@ -1,11 +1,13 @@
 #' Joint unobservability graph
 #'
-#' The paper's joint unobservability graph has one node for each unit-exposure
+#' The joint unobservability graph has one node for each unit-exposure
 #' cell. Nodes `k` and `l` share an edge when `EZZ[k, l] = 0`, meaning that the
 #' two cells can never be observed together. `tol = 0` implements that exact
 #' definition.
 #'
-#' @param EZZ Square matrix of second-order probabilities.
+#' @param EZZ Square, symmetric matrix of joint observation probabilities.
+#'   Entry `[k, l]` is the probability that cells `k` and `l` are both
+#'   observed. Diagonal entries are marginal probabilities and must be positive.
 #' @param tol Nonnegative threshold for declaring a pair jointly unobservable.
 #'
 #' @return A symmetric logical adjacency matrix. `TRUE` means an edge in the
@@ -22,6 +24,9 @@ joint_unobservability_graph <- function(EZZ, tol = 0) {
 }
 
 #' Connected components of a graph
+#'
+#' Groups nodes that can be reached from one another by following edges.
+#' Isolated nodes each form their own component.
 #'
 #' @param graph A symmetric logical adjacency matrix.
 #'
@@ -78,10 +83,13 @@ connected_components <- function(graph) {
 
 #' Components of the joint unobservability graph
 #'
+#' Builds the graph with [joint_unobservability_graph()] and returns each
+#' cell's connected-component membership.
+#'
 #' @inheritParams joint_unobservability_graph
 #'
-#' @return The connected-component membership vector for the graph defined in
-#'   the paper, with attributes `count`, `sizes`, and `tol`.
+#' @return An integer membership vector with attributes `count`, `sizes`,
+#'   and `tol`.
 #' @export
 joint_unobservability_components <- function(EZZ, tol = 0) {
   components <- connected_components(joint_unobservability_graph(EZZ, tol = tol))

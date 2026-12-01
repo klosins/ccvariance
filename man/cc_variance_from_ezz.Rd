@@ -7,15 +7,21 @@
 cc_variance_from_ezz(y_obs, EZZ, denom = nrow(EZZ), components = NULL, tol = 0)
 }
 \arguments{
-\item{y_obs}{Length-K vector equal to \code{W_k * Y_k}.}
+\item{y_obs}{Length-K numeric vector containing the outcome for each
+observed unit-exposure cell and zero for each unobserved cell. For a
+contrast, outcomes for the second exposure are negated.}
 
-\item{EZZ}{Square matrix of second-order probabilities.}
+\item{EZZ}{Square, symmetric matrix of joint observation probabilities.
+Entry \verb{[k, l]} is the probability that cells \code{k} and \code{l} are both
+observed. Diagonal entries are marginal probabilities and must be positive.}
 
 \item{denom}{Denominator in the Horvitz-Thompson estimand. By default this is
-\code{K = nrow(EZZ)}, which matches the paper's finite-population mean setup.
+\code{K = nrow(EZZ)}, for a finite-population mean over cells.
 For a two-exposure contrast encoded with signed, unscaled outcomes, use \code{N = K/2}.}
 
-\item{components}{Optional precomputed component memberships.}
+\item{components}{Optional length-K vector of positive integer component
+labels. May merge connected components but must not split any jointly
+unobservable pair. \code{NULL} computes components from \code{EZZ}.}
 
 \item{tol}{Nonnegative threshold used to define the joint-unobservability
 graph if \code{components} are not supplied.}
@@ -24,7 +30,7 @@ graph if \code{components} are not supplied.}
 A scalar variance estimate.
 }
 \description{
-This convenience function first prepares the paper objects from \code{EZZ}, then
+Prepares the graph, components, and weight matrices from \code{EZZ}, then
 evaluates one draw. For repeated evaluations, use
 \code{\link[=prepare_cc_estimator]{prepare_cc_estimator()}} and \code{\link[=cc_variance_one_draw]{cc_variance_one_draw()}} instead.
 }

@@ -14,12 +14,16 @@ A numeric matrix \code{Q} of observable-pair weights. It has attributes
 recording the formula and tolerance used to define the graph.
 }
 \description{
-The paper's CC estimator is
+The connected-components (CC) estimator is
 \verb{denom^-2 sum_\{k,l: pi_kl > 0\} (v_kl + s_kl) W_k W_l Y_k Y_l / pi_kl}.
 This function prepares the fixed part of that formula:
 }
 \details{
 \code{Q_kl = (v_kl + s_kl) / pi_kl} when \code{pi_kl > 0}, and \code{Q_kl = 0} otherwise.
+
+Here \code{W_k} indicates whether cell \code{k} is observed, \code{Y_k} is its outcome,
+\code{pi_kl} is the joint observation probability, and \code{v_kl} and \code{s_kl} are
+entries of the covariance and slack matrices in \code{prepared}.
 
 \code{Q} is fixed by the design probabilities, so it is computed once before a
 Monte Carlo simulation. It is a dense K-by-K matrix.

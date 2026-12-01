@@ -2,7 +2,7 @@
 % Please edit documentation in R/cc_variance.R
 \name{cc_variance_one_draw}
 \alias{cc_variance_one_draw}
-\title{One CC variance estimate from prepared paper objects}
+\title{One CC variance estimate from a prepared estimator}
 \usage{
 cc_variance_one_draw(
   y_obs,
@@ -11,15 +11,20 @@ cc_variance_one_draw(
 )
 }
 \arguments{
-\item{y_obs}{Length-K vector equal to \code{W_k * Y_k}.}
+\item{y_obs}{Length-K numeric vector containing the outcome for each
+observed unit-exposure cell and zero for each unobserved cell. For a
+contrast, outcomes for the second exposure are negated.}
 
 \item{prepared}{A list returned by \code{\link[=prepare_cc_estimator]{prepare_cc_estimator()}}.}
 
-\item{denom}{Denominator in the Horvitz-Thompson estimand.}
+\item{denom}{Denominator in the Horvitz-Thompson estimand. Defaults to the
+number of cells \code{K}. For a two-exposure contrast with signed, unscaled
+outcomes, use the number of units \code{N = K / 2}.}
 }
 \value{
 A scalar variance estimate.
 }
 \description{
-One CC variance estimate from prepared paper objects
+Evaluates the CC quadratic form for one assignment using the matrices
+returned by \code{\link[=prepare_cc_estimator]{prepare_cc_estimator()}}.
 }

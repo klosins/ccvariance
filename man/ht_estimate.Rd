@@ -29,9 +29,10 @@ the assignment design.}
 \item{exposure_b}{Label for the second exposure level.}
 }
 \value{
-The Horvitz--Thompson estimate of the weighted mean difference, exposure A
+The Horvitz--Thompson estimate of the mean difference, exposure A
 minus exposure B.
 }
 \description{
-Horvitz--Thompson estimate of a two-exposure contrast
+Weights each observed outcome by the inverse probability of its exposure
+and divides each exposure total by the number of analysis units.
 }

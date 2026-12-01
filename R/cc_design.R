@@ -7,9 +7,9 @@
 #' with marginal probabilities on the diagonal.
 #'
 #' 1. **Permutation formula**, `treatment ~ across | together`. The right-hand
-#'    side says what the shuffle moves things across; the part after `|` says
-#'    what moves as one piece. `P` is computed exactly over all shuffles, with
-#'    no simulation error.
+#'    side names the variable whose labels are shuffled, or `1` to shuffle
+#'    treatment labels. The part after `|` identifies groups whose rows move
+#'    together. `P` is computed over all shuffles, with no simulation error.
 #'    * `treatment ~ period | group`: each `group` (for example a storm) has a
 #'      fixed footprint, the units it treats in `data`. The observed periods
 #'      are shuffled across groups, so every period keeps its number of
@@ -52,8 +52,11 @@
 #' @param treatment Name of the treatment column in `draws`. Taken from
 #'   `formula` when given.
 #' @param tol Nonnegative threshold for declaring a pair jointly unobservable.
+#' @param x A `cc_design` object to print.
+#' @param ... Unused.
 #'
-#' @return A `cc_design` object.
+#' @return `cc_design()` returns a `cc_design` object. The print method
+#'   returns its input invisibly.
 #' @export
 cc_design <- function(
   data = NULL,
@@ -109,6 +112,7 @@ cc_design <- function(
   .build_design(counts, unit, period, treatment, type, tol)
 }
 
+#' @rdname cc_design
 #' @export
 print.cc_design <- function(x, ...) {
   cat("CC treatment design\n\n")
@@ -120,6 +124,7 @@ print.cc_design <- function(x, ...) {
   invisible(x)
 }
 
+# Extract treatment, period, and group column names from a permutation formula.
 .parse_design_formula <- function(formula) {
   ok <- inherits(formula, "formula") && length(formula) == 3L && is.name(formula[[2L]])
   rhs <- if (ok) formula[[3L]]
@@ -203,6 +208,7 @@ print.cc_design <- function(x, ...) {
   list(counts = P, R = 1, zeros = zeros, sampler = sampler)
 }
 
+# Check that a data frame contains the required columns.
 .check_columns <- function(data, columns, what = "data") {
   if (!is.data.frame(data)) {
     stop("`", what, "` must be a data frame.", call. = FALSE)
@@ -214,6 +220,7 @@ print.cc_design <- function(x, ...) {
   }
 }
 
+# Validate binary values, converting logical inputs to integers.
 .as_binary <- function(x, name) {
   if (is.logical(x)) x <- as.integer(x)
   if (!is.numeric(x) || anyNA(x) || !all(x %in% c(0, 1))) {
@@ -223,6 +230,7 @@ print.cc_design <- function(x, ...) {
   x
 }
 
+# Build unit or unit-period identifiers, using ':' as the separator.
 .make_keys <- function(data, unit, period) {
   if (anyNA(data[[unit]]) || (!is.null(period) && anyNA(data[[period]]))) {
     stop("Unit and period identifiers must not be missing.", call. = FALSE)
@@ -349,6 +357,7 @@ print.cc_design <- function(x, ...) {
   list(counts = P, R = 1, zeros = zeros, sampler = sampler)
 }
 
+# Count joint treatments across supplied draws and provide a sampler of draws.
 .draws_counts <- function(draws, unit, period, treatment) {
   if (is.null(treatment)) {
     stop("`treatment` must name the treatment column in `draws`.", call. = FALSE)
@@ -375,6 +384,7 @@ print.cc_design <- function(x, ...) {
   list(counts = crossprod(D), R = length(draw_ids), sampler = sampler)
 }
 
+# Validate named joint treatment probabilities and store them as counts with R = 1.
 .probs_counts <- function(probs) {
   P <- as.matrix(probs)
   if (!is.numeric(P) || nrow(P) != ncol(P) || any(!is.finite(P)) || is.null(rownames(P)) ||
@@ -400,6 +410,8 @@ print.cc_design <- function(x, ...) {
   list(counts = (P + t(P)) / 2, R = 1)
 }
 
+# Build a cc_design from joint treatment counts, excluding cells without
+# assignment variation and preparing the CC matrices for the remaining cells.
 .build_design <- function(counts, unit, period, treatment, type, tol) {
   C <- counts$counts
   R <- counts$R

@@ -15,15 +15,20 @@ cc_two_exposure_variance(
 \arguments{
 \item{y_obs}{Length-K vector equal to \code{W_k * Y_k}, where the first \code{N}
 entries correspond to exposure A and the last \code{N} entries correspond to
-exposure B.}
+exposure B. \code{W_k} is 1 for observed cells and 0 otherwise; \code{Y_k} uses
+the signs and scaling specified by \code{y_convention}.}
 
-\item{EZZ}{Square matrix of second-order probabilities.}
+\item{EZZ}{Square, symmetric matrix of joint observation probabilities.
+Entry \verb{[k, l]} is the probability that cells \code{k} and \code{l} are both
+observed. Diagonal entries are marginal probabilities and must be positive.}
 
 \item{y_convention}{Either \code{"signed_unscaled"} for \verb{(+Y_A, -Y_B)} with
 denominator \code{N}, or \code{"finite_population_mean"} for \verb{( +2Y_A, -2Y_B )} with
 denominator \verb{K = 2N}.}
 
-\item{components}{Optional precomputed component memberships.}
+\item{components}{Optional length-K vector of positive integer component
+labels. May merge connected components but must not split any jointly
+unobservable pair. \code{NULL} computes components from \code{EZZ}.}
 
 \item{tol}{Nonnegative threshold used to define the joint-unobservability
 graph if \code{components} are not supplied.}
@@ -32,5 +37,7 @@ graph if \code{components} are not supplied.}
 A scalar variance estimate.
 }
 \description{
-Two-exposure wrapper for the CC estimator
+Selects the denominator for a contrast between two exposures and calls
+\code{\link[=cc_variance_from_ezz]{cc_variance_from_ezz()}}. The caller must supply \code{y_obs} in the selected
+convention; this function does not rescale outcomes.
 }

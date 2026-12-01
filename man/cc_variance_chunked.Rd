@@ -13,14 +13,14 @@ vector \verb{W_k Y_k} for draw \code{d}.}
 \item{observable_pair_weights}{Numeric K-by-K matrix returned by
 \code{\link[=cc_observable_pair_weights]{cc_observable_pair_weights()}}.}
 
-\item{denom}{Denominator in the Horvitz-Thompson estimand. For Panel D's
-signed \verb{(+Y(3), -Y(0))} encoding, use \code{N = K / 2}.}
+\item{denom}{Denominator in the Horvitz-Thompson estimand. For a contrast
+between two exposures encoded as \verb{(+Y_A, -Y_B)}, use \code{N = K / 2}.}
 }
 \value{
 A numeric vector of D CC variance estimates, one per input column.
 }
 \description{
-Each column of \code{observed_outcomes} is one realized draw of the paper's
+Each column of \code{observed_outcomes} is one realized draw of the
 vector \verb{W_k Y_k}: observed cells contain their signed outcome and every
 unobserved cell is zero. If \code{Y} denotes this K-by-D matrix and \code{Q} is the
 observable-pair weight matrix from \code{\link[=cc_observable_pair_weights]{cc_observable_pair_weights()}}, then this

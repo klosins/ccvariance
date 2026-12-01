@@ -1,8 +1,15 @@
-#' One CC variance estimate from prepared paper objects
+#' One CC variance estimate from a prepared estimator
 #'
-#' @param y_obs Length-K vector equal to `W_k * Y_k`.
+#' Evaluates the CC quadratic form for one assignment using the matrices
+#' returned by [prepare_cc_estimator()].
+#'
+#' @param y_obs Length-K numeric vector containing the outcome for each
+#'   observed unit-exposure cell and zero for each unobserved cell. For a
+#'   contrast, outcomes for the second exposure are negated.
 #' @param prepared A list returned by [prepare_cc_estimator()].
-#' @param denom Denominator in the Horvitz-Thompson estimand.
+#' @param denom Denominator in the Horvitz-Thompson estimand. Defaults to the
+#'   number of cells `K`. For a two-exposure contrast with signed, unscaled
+#'   outcomes, use the number of units `N = K / 2`.
 #'
 #' @return A scalar variance estimate.
 #' @export
@@ -34,16 +41,18 @@ cc_variance_one_draw <- function(
 
 #' One CC variance estimate directly from EZZ
 #'
-#' This convenience function first prepares the paper objects from `EZZ`, then
+#' Prepares the graph, components, and weight matrices from `EZZ`, then
 #' evaluates one draw. For repeated evaluations, use
 #' [prepare_cc_estimator()] and [cc_variance_one_draw()] instead.
 #'
-#' @param y_obs Length-K vector equal to `W_k * Y_k`.
-#' @param EZZ Square matrix of second-order probabilities.
+#' @inheritParams cc_variance_one_draw
+#' @inheritParams joint_unobservability_graph
 #' @param denom Denominator in the Horvitz-Thompson estimand. By default this is
-#'   `K = nrow(EZZ)`, which matches the paper's finite-population mean setup.
+#'   `K = nrow(EZZ)`, for a finite-population mean over cells.
 #'   For a two-exposure contrast encoded with signed, unscaled outcomes, use `N = K/2`.
-#' @param components Optional precomputed component memberships.
+#' @param components Optional length-K vector of positive integer component
+#'   labels. May merge connected components but must not split any jointly
+#'   unobservable pair. `NULL` computes components from `EZZ`.
 #' @param tol Nonnegative threshold used to define the joint-unobservability
 #'   graph if `components` are not supplied.
 #'
@@ -78,14 +87,19 @@ cc_variance_from_ezz <- function(y_obs, EZZ, denom = nrow(EZZ), components = NUL
 
 #' Two-exposure wrapper for the CC estimator
 #'
+#' Selects the denominator for a contrast between two exposures and calls
+#' [cc_variance_from_ezz()]. The caller must supply `y_obs` in the selected
+#' convention; this function does not rescale outcomes.
+#'
 #' @param y_obs Length-K vector equal to `W_k * Y_k`, where the first `N`
 #'   entries correspond to exposure A and the last `N` entries correspond to
-#'   exposure B.
-#' @param EZZ Square matrix of second-order probabilities.
+#'   exposure B. `W_k` is 1 for observed cells and 0 otherwise; `Y_k` uses
+#'   the signs and scaling specified by `y_convention`.
+#' @inheritParams joint_unobservability_graph
+#' @inheritParams cc_variance_from_ezz
 #' @param y_convention Either `"signed_unscaled"` for `(+Y_A, -Y_B)` with
 #'   denominator `N`, or `"finite_population_mean"` for `( +2Y_A, -2Y_B )` with
 #'   denominator `K = 2N`.
-#' @param components Optional precomputed component memberships.
 #' @param tol Nonnegative threshold used to define the joint-unobservability
 #'   graph if `components` are not supplied.
 #'

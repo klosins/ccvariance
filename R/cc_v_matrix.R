@@ -1,8 +1,11 @@
 #' Horvitz-Thompson covariance weights
 #'
-#' @param EZZ Square matrix of second-order probabilities.
+#' Computes the covariance of observation indicators divided by the product
+#' of their marginal observation probabilities.
 #'
-#' @return The matrix `V` in the paper, with entries
+#' @inheritParams joint_unobservability_graph
+#'
+#' @return The matrix `V`, with entries
 #'   `(pi_kl - pi_k * pi_l) / (pi_k * pi_l)`.
 #' @export
 ht_covariance_weights <- function(EZZ) {

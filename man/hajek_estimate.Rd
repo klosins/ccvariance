@@ -33,5 +33,7 @@ The Hájek estimate of the weighted mean difference, exposure A minus
 exposure B.
 }
 \description{
-Hájek estimate of a two-exposure contrast
+Computes an inverse-probability weighted mean within each exposure and
+subtracts the mean for exposure B from that for exposure A. Both exposures
+must be represented in the observed data.
 }

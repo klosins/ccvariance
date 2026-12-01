@@ -97,6 +97,7 @@ cc_estimate <- function(fit, design, estimator = c("hajek", "ht"), data = NULL,
   hajek = "Hajek"
 )
 
+# Coefficient estimates, normal standard errors, z statistics, and p-values.
 .cc_coef_table <- function(x) {
   est <- x$coefficients
   se <- sqrt(diag(x$vcov))
@@ -105,6 +106,26 @@ cc_estimate <- function(fit, design, estimator = c("hajek", "ht"), data = NULL,
         `Pr(>|z|)` = 2 * stats::pnorm(abs(z), lower.tail = FALSE))
 }
 
+#' Methods for a design-weighted treatment effect
+#'
+#' Extract estimates, variance, and sample size from a [cc_estimate()] result,
+#' or print a coefficient table. Confidence intervals use normal quantiles.
+#' Negative CC variance estimates give `NA` standard errors and intervals.
+#'
+#' @param object,x A `cc_fit` object; for `print.summary.cc_fit()`, a
+#'   `summary.cc_fit` object.
+#' @param parm Names or indices of coefficients to include. Defaults to all.
+#' @param level Confidence level, strictly between 0 and 1.
+#' @param digits Number of significant digits used when printing.
+#' @param ... Additional arguments passed to printing functions; unused by
+#'   the extraction and summary methods.
+#'
+#' @return `confint()` returns a matrix of confidence limits; `vcov()` returns
+#'   the variance matrix; `nobs()` returns the number of units used in the
+#'   effect estimate. `summary()` returns a `summary.cc_fit` object containing
+#'   the coefficient table and design information. Print methods return their
+#'   input invisibly.
+#' @name cc_fit_methods
 #' @export
 confint.cc_fit <- function(object, parm, level = 0.95, ...) {
   .validate_conf_level(level)
@@ -118,6 +139,7 @@ confint.cc_fit <- function(object, parm, level = 0.95, ...) {
   result
 }
 
+# Require a scalar confidence level strictly between zero and one.
 .validate_conf_level <- function(level) {
   if (!is.numeric(level) || length(level) != 1L || !is.finite(level) ||
       level <= 0 || level >= 1) {
@@ -125,12 +147,15 @@ confint.cc_fit <- function(object, parm, level = 0.95, ...) {
   }
 }
 
+#' @rdname cc_fit_methods
 #' @export
 vcov.cc_fit <- function(object, ...) object$vcov
 
+#' @rdname cc_fit_methods
 #' @export
 nobs.cc_fit <- function(object, ...) object$nobs
 
+#' @rdname cc_fit_methods
 #' @export
 summary.cc_fit <- function(object, ...) {
   structure(
@@ -148,6 +173,7 @@ summary.cc_fit <- function(object, ...) {
   )
 }
 
+#' @rdname cc_fit_methods
 #' @export
 print.summary.cc_fit <- function(x, digits = 4, ...) {
   cat("Design-based treatment effect with CC standard errors\n\n")
@@ -161,18 +187,24 @@ print.summary.cc_fit <- function(x, digits = 4, ...) {
   invisible(x)
 }
 
+#' @rdname cc_fit_methods
 #' @export
 print.cc_fit <- function(x, ...) {
   print(summary(x), ...)
   invisible(x)
 }
 
-#' Tidy a cc_fit
+#' Coefficient table for a design-weighted treatment effect
+#'
+#' Returns the estimate, CC standard error, z statistic, and two-sided normal
+#' p-value from a [cc_estimate()] result, with optional confidence limits.
 #'
 #' @param x A `cc_fit` object.
 #' @param conf.int Include a normal confidence interval?
 #' @param conf.level Confidence level.
 #' @param ... Unused.
+#' @return A data frame with columns `term`, `estimate`, `std.error`,
+#'   `statistic`, and `p.value`, plus `conf.low` and `conf.high` when requested.
 #' @exportS3Method generics::tidy
 tidy.cc_fit <- function(x, conf.int = FALSE, conf.level = 0.95, ...) {
   tab <- .cc_coef_table(x)
@@ -193,10 +225,15 @@ tidy.cc_fit <- function(x, conf.int = FALSE, conf.level = 0.95, ...) {
   out
 }
 
-#' Glance at a cc_fit
+#' Model information for a design-weighted treatment effect
+#'
+#' Summarises the estimator, sample size, and assignment design of a
+#' [cc_estimate()] result.
 #'
 #' @param x A `cc_fit` object.
 #' @param ... Unused.
+#' @return A one-row data frame with columns `estimator`, `nobs`, `components`,
+#'   `design`, and `draws`. `draws` is `NA` for designs not built from draws.
 #' @exportS3Method generics::glance
 glance.cc_fit <- function(x, ...) {
   data.frame(

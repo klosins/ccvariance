@@ -2,7 +2,7 @@
 % Please edit documentation in R/cc_estimate.R
 \name{glance.cc_fit}
 \alias{glance.cc_fit}
-\title{Glance at a cc_fit}
+\title{Model information for a design-weighted treatment effect}
 \usage{
 \method{glance}{cc_fit}(x, ...)
 }
@@ -11,6 +11,11 @@
 
 \item{...}{Unused.}
 }
+\value{
+A one-row data frame with columns \code{estimator}, \code{nobs}, \code{components},
+\code{design}, and \code{draws}. \code{draws} is \code{NA} for designs not built from draws.
+}
 \description{
-Glance at a cc_fit
+Summarises the estimator, sample size, and assignment design of a
+\code{\link[=cc_estimate]{cc_estimate()}} result.
 }

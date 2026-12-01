@@ -3,11 +3,15 @@
 
 #' Observable-pair weights in the CC estimator
 #'
-#' The paper's CC estimator is
+#' The connected-components (CC) estimator is
 #' `denom^-2 sum_{k,l: pi_kl > 0} (v_kl + s_kl) W_k W_l Y_k Y_l / pi_kl`.
 #' This function prepares the fixed part of that formula:
 #'
 #' `Q_kl = (v_kl + s_kl) / pi_kl` when `pi_kl > 0`, and `Q_kl = 0` otherwise.
+#'
+#' Here `W_k` indicates whether cell `k` is observed, `Y_k` is its outcome,
+#' `pi_kl` is the joint observation probability, and `v_kl` and `s_kl` are
+#' entries of the covariance and slack matrices in `prepared`.
 #'
 #' `Q` is fixed by the design probabilities, so it is computed once before a
 #' Monte Carlo simulation. It is a dense K-by-K matrix.
@@ -34,7 +38,7 @@ cc_observable_pair_weights <- function(prepared) {
 
 #' Connected-components variance estimates for a chunk of draws
 #'
-#' Each column of `observed_outcomes` is one realized draw of the paper's
+#' Each column of `observed_outcomes` is one realized draw of the
 #' vector `W_k Y_k`: observed cells contain their signed outcome and every
 #' unobserved cell is zero. If `Y` denotes this K-by-D matrix and `Q` is the
 #' observable-pair weight matrix from [cc_observable_pair_weights()], then this
@@ -50,8 +54,8 @@ cc_observable_pair_weights <- function(prepared) {
 #'   vector `W_k Y_k` for draw `d`.
 #' @param observable_pair_weights Numeric K-by-K matrix returned by
 #'   [cc_observable_pair_weights()].
-#' @param denom Denominator in the Horvitz-Thompson estimand. For Panel D's
-#'   signed `(+Y(3), -Y(0))` encoding, use `N = K / 2`.
+#' @param denom Denominator in the Horvitz-Thompson estimand. For a contrast
+#'   between two exposures encoded as `(+Y_A, -Y_B)`, use `N = K / 2`.
 #'
 #' @return A numeric vector of D CC variance estimates, one per input column.
 #' @export

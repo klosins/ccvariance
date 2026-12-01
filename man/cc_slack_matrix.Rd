@@ -10,9 +10,11 @@ cc_slack_matrix(components)
 \item{components}{Integer vector of connected-component memberships.}
 }
 \value{
-The paper's slack matrix \code{S}, with 1 within components and
+The slack matrix \code{S}, with 1 within components and
 \code{-1 / (C - 1)} across components.
 }
 \description{
-Connected-components slack matrix
+Assigns weight 1 to pairs in the same component and \code{-1 / (C - 1)} to
+pairs in different components, where \code{C} is the number of components.
+At least two components are required.
 }

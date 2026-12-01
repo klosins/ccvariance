@@ -2,6 +2,7 @@
 % Please edit documentation in R/cc_design.R
 \name{cc_design}
 \alias{cc_design}
+\alias{print.cc_design}
 \title{Describe a treatment assignment design}
 \usage{
 cc_design(
@@ -15,6 +16,8 @@ cc_design(
   within = NULL,
   tol = 0
 )
+
+\method{print}{cc_design}(x, ...)
 }
 \arguments{
 \item{data}{Panel data frame. Required for the permutation formula.}
@@ -38,9 +41,14 @@ Not used with \code{probs}.}
 strata. For \code{treatment ~ 1} and \code{treatment ~ 1 | cluster}.}
 
 \item{tol}{Nonnegative threshold for declaring a pair jointly unobservable.}
+
+\item{x}{A \code{cc_design} object to print.}
+
+\item{...}{Unused.}
 }
 \value{
-A \code{cc_design} object.
+\code{cc_design()} returns a \code{cc_design} object. The print method
+returns its input invisibly.
 }
 \description{
 \code{cc_design()} turns a description of how treatment was assigned into the
@@ -52,9 +60,9 @@ with marginal probabilities on the diagonal.
 \details{
 \enumerate{
 \item \strong{Permutation formula}, \code{treatment ~ across | together}. The right-hand
-side says what the shuffle moves things across; the part after \code{|} says
-what moves as one piece. \code{P} is computed exactly over all shuffles, with
-no simulation error.
+side names the variable whose labels are shuffled, or \code{1} to shuffle
+treatment labels. The part after \code{|} identifies groups whose rows move
+together. \code{P} is computed over all shuffles, with no simulation error.
 \itemize{
 \item \code{treatment ~ period | group}: each \code{group} (for example a storm) has a
 fixed footprint, the units it treats in \code{data}. The observed periods

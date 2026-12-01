@@ -7,12 +7,15 @@
 ht_covariance_weights(EZZ)
 }
 \arguments{
-\item{EZZ}{Square matrix of second-order probabilities.}
+\item{EZZ}{Square, symmetric matrix of joint observation probabilities.
+Entry \verb{[k, l]} is the probability that cells \code{k} and \code{l} are both
+observed. Diagonal entries are marginal probabilities and must be positive.}
 }
 \value{
-The matrix \code{V} in the paper, with entries
+The matrix \code{V}, with entries
 \code{(pi_kl - pi_k * pi_l) / (pi_k * pi_l)}.
 }
 \description{
-Horvitz-Thompson covariance weights
+Computes the covariance of observation indicators divided by the product
+of their marginal observation probabilities.
 }
