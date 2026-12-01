@@ -27,53 +27,51 @@ Under exchangeability, `cc_design()` takes a statement showing how alternative t
 
 The following table has the design type and the general form of how to specify the design:
 
-| Design | Call |
-|---|---|
-| Complete randomisation | `d ~ 1` |
-| Stratified or matched pairs | `d ~ 1`, `within = "block"` |
-| Cluster randomisation | `d ~ 1 \| school_year` |
-| Footprints shuffled over time | `d ~ year \| school` |
+| Design                        | Formula                         |
+| ----------------------------- | ------------------------------- |
+| Complete randomization        | `d ~ 1`                       |
+| Stratified or matched pairs   | `d ~ 1`, `within = "block"` |
+| Cluster randomization         | `d ~ 1 \| school_year`         |
+| Footprints shuffled over time | `d ~ year \| school`           |
 
 ## Formula components
 
-The formula takes the form `treatment ~ across | together`. The variable on the left is the binary treatment whose dependence we need to establish.
+The formula takes the form `treatment ~ across | together`. The variable on the left is the binary treatment whose dependence across units we need to establish.
 
-The `across` part says over what variable treatment is exchangeable. For example, `1` allows treatment labels to be shuffled without restriction, while `year` says that treatment is exchangeable across years.
+The `across` part specifies thee variable over which the treatment is exchangeable. For example, `d ~ 1` allows treatment to be shuffled across units and time without restriction, while specifying `d ~ year` says that treatment is exchangeable across years.
 
-The `together` part says what moves as one piece when treatment is reassigned. For example, if all students in a school are treated together, we use the school to describe this dependence.
+The `together` part specifies what moves as one piece when treatment is reassigned. For example, if all students in a school are treated together, we use the school to describe this dependence, for example `d ~ 1 | school`.
 
-We can also provide the `within` argument to restrict treatment assignment to within each stratum. For example, `within = "district"` says that treatment can be exchanged within a school district.
+We can also provide the `within` argument to restrict treatment assignment to within each stratum. For example, `within = "district"` says that treatment can be exchanged only within a school district.
 
 ## Complete randomisation
 
 In this example, we assume that treatment could have been assigned to any student-year in the data. The observed treatment labels are shuffled across rows, while keeping the total number of treated student-years the same.
 
 ```r
-des <- cc_design(trial, d ~ 1, unit = "id", period = "year")
+des <- cc_design(data = trial, formula = d ~ 1, unit = "id", period = "year")
 ```
-
 
 ## Stratified treatment
 
 If treatment was assigned within blocks, we can use `within` to describe this restriction. In our example, treatment is shuffled within each class block, while keeping the number treated in each block the same. Treatment assignments in different blocks are independent of one another.
 
 ```r
-des <- cc_design(trial, d ~ 1, within = "block", unit = "id", period = "year")
+des <- cc_design(data = trial, formula = d ~ 1, within = "block", unit = "id", period = "year")
 ```
-
 
 ## Cluster randomisation
 
 In this example, we assume that every student in a school is treated together in a given year. Treatment is shuffled across school-years, so each school-year is a component of the treatment design. In the second call, we also restrict this shuffle to school-years within the same district.
 
 ```r
-des <- cc_design(trial, d ~ 1 | school_year, unit = "id", period = "year")
-des <- cc_design(trial, d ~ 1 | school_year, within = "district", unit = "id", period = "year")
+des <- cc_design(data = trial, formula = d ~ 1 | school_year, unit = "id", period = "year")
+des <- cc_design(data = trial, formula = d ~ 1 | school_year, within = "district", unit = "id", period = "year")
 ```
 
 Because students in a school-year are treated together, they must all have the same treatment value. When using `within`, each school-year must also belong to a single stratum.
 
-## Footprints shuffled over time
+## Footprints are fixed over time
 
 For our school example, we might assume that each school could have been treated in any year, but would always treat the same students. The students are the school's footprint, and they are all treated in the same year.
 

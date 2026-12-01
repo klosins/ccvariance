@@ -9,6 +9,7 @@ Often we may consider that treatment can be exchangeable across some dimension o
 When this is the case, we can use the data itself to calculate the dependency structure of treatment in the panel.
 
 So if our data is a panel of counties by year with the storms that hit them:
+
 ```r
 head(panel)
 #>   county year           storm hit employment
@@ -19,14 +20,18 @@ head(panel)
 #> 5      5    1         storm_1   1   52.37828
 #> 6      6    1         storm_1   1   51.84993
 ```
+
 Then we can specify the design process with the formula:
+
 ```r
 des <- cc_design(panel, hit ~ year | storm, unit = "county")
 ```
 
 This says that the `hit` variable is the treatment whose dependence we need to establish, the treatment is exchangeable across years, and the footprint of the `storm`, which can affect multiple counties, is the underlying driver of any unit-level treatment.
 
-For additional details on specifying different designs see: [Describing the design](designs.md). For other methods of inputting the method see: [Design input](design_input.md).
+With this, the package will calculate the underlying joint probability matrix of treatment over each of the units based on permutations of the observed treatment and design.
+
+For additional details on specifying different exchangeability designs, for example cluster or stratified randomization, see: [Describing the exchangeability design](designs.md)
 
 ## Simulated draws
 
@@ -53,10 +58,20 @@ head(draws, 12)
 #> 12    1      6    2   0
 ```
 
+To provide the design as a set of simulated draws, the draws dataframe must have:
+
+- A row for each draw-group-time triple
+- A `draw` column, which shows the simulation index
+- Columns that match the group and time variable names, in this case `county` and `year`
+- A column that matches the treatment variable name, in this case `hit`
+
 Then we can specify the design process with these draws directly:
+
 ```r
 des <- cc_design(draws = draws, unit = "county", period = "year", treatment = "hit")
 ```
+
+Then, the package will calculate the underlying joint probability matrix of treatment over each of the units.
 
 ## Probability matrix
 
@@ -75,4 +90,4 @@ des <- cc_design(probs = P, unit = "county", treatment = "hit")
 
 In this example, County A has a 30% chance of being treated, and there's a 15% chance that A and B are both treated.
 
-`P` needs to be square and symmetric, with matching row and column names. It can be provided as either a dense matrix or a `Matrix` object.
+`P` needs to be square and symmetric, with matching row and column names, where the names match the group names in the unit variable. It can be provided as either a dense matrix or a `Matrix` object.

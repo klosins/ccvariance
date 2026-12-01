@@ -19,11 +19,17 @@ head(panel)
 #> 6      6    1         storm_1   1   51.84993
 ```
 
-Here, `county` and `year` are the group and time units, respectively. The `storm` column gives the names of the large storms that hit each county, `hit` indicates treatment when a county is hit by a storm in that year, and `employment` is the percentage employment rate in that county-year.
+Here, `county` and `year` are the group and time units, respectively. The `storm` column gives the names of the large storms that hit each county, `hit` indicates treatment when a county is hit by a storm in that year, and `employment` is the percentage employment rate in that county-year. `tau` is the percentage point effect of county-level employment from being hit by a storm.
 
 ## How storms are assigned
 
 Counties are numbered from the coast inland. Each year has five storms by default, and each storm hits a contiguous stretch of counties. Its centre is more likely to be near the coast, and its radius is drawn uniformly from zero to `max_radius`, which defaults to three counties.
+
+A drawn storm has its centre at county $c$ with probability $p_c \propto \exp(-3c / n_{counties})$ and covers every county within its radius, so with $R$ equal to `max_radius` it hits county $i$ with probability
+
+$$
+\Pr(\text{storm hits } i) = \sum_{c \,:\, |i - c| \le R} p_c \, \frac{R + 1 - |i - c|}{R + 1}.
+$$
 
 A single storm can therefore hit several neighbouring counties. A county can also be hit by several storms in the same year, in which case their names are separated by `;` in the `storm` column. If no storm hits a county-year, `storm` is `NA`. The treatment variable `hit` is one if at least one storm hits, and zero otherwise.
 

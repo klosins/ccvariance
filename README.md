@@ -8,21 +8,22 @@ treatments are correlated across units, following Klosin & Roth, *Simple
 Standard Errors for Complicated (Quasi-)Experimental Designs*.
 
 In quasi-experimental designs, treatment is often not assigned to units
-independently of one another, and treatment assignment may be a function
+independently of one another and treatment assignment may be a function
 of unit characteristics. For example, a hurricane can hit many
 neighbouring counties, and so the treatment of being hit by a hurricane
 is not independent between groups. In addition, certain counties closest
 to the ocean are most likely to be hit by a hurricane. Estimating
-standard errors by unit in such settings can miss the underlying
-assignment of treatment across units. This causes mis-estimated standard
-errors and misstated precision of the treatment estimate.
+standard errors by clustering by unit in such settings can miss the
+underlying assignment of treatment across units, which causes
+mis-estimated standard errors and misstated precision of the treatment
+estimate.
 
 To use this package you need to have:
 
 1.  A linear model that estimates the effect of a binary treatment. This
     package currently works with models estimated with `fixest::feols()`
     or `lm()`, and implements the estimators of Hájek and
-    Horvitz-Thompson ([more details](guide/estimators.md))
+    Horvitz-Thompson ([more details](guide/estimators.md)).
 2.  A way to specify the design of the treatment assignment.
 
 With those two things, this package supplies standard errors that take
@@ -42,16 +43,16 @@ library(ccvariance)
 
 As an example, suppose we are interested in estimating the effect of
 large, destructive storms on county-level employment. Storms can exhibit
-complex dependence across units because: a single storm can hit multiple
-counties at the same time; and some counties that are closer to the
-coast, are more likely to be hit by a storm in any given year.
+complex dependence across units because a single storm can hit multiple
+counties at the same time and counties that are closer to the coast are
+more likely to be hit by a storm in any given year.
 
 Suppose we have a panel dataset like the following, where `county` and
 `year` are the group and time units, respectively, `storm` is the name
 the large storms that hit each county, `hit` indicates treatment when a
 county is hit by a storm in that year, and `employment` is the
 percentage employment rate in that county-year ([see more on the example
-data generating process](guide/DGP.md))
+data generating process](guide/DGP.md)).
 
     #>   county year           storm hit employment
     #> 1      1    1         storm_1   1   48.24893
@@ -61,10 +62,10 @@ data generating process](guide/DGP.md))
     #> 5      5    1         storm_1   1   52.37828
     #> 6      6    1         storm_1   1   51.84993
 
-The first piece that you would bring is an estimate of the treatment
-effect of being hit by a large storm on county employment. For example,
-you may estimate this with a two-way fixed effects model using the
-`fixest` package:
+First, estimate the treatment effect as you normally would. For example,
+we estimate the treatment effect of being hit by a large storm on county
+employment with a two-way fixed effects model using the `fixest`
+package:
 
 ``` r
 library(fixest)
@@ -73,33 +74,37 @@ fit <- feols(employment ~ hit | county + year, data = panel)
 ```
 
 The second piece you need to provide is the treatment assignment process
-so that the package can construct the treatment dependence structure.
-That is, you need to be able to understand how treatment was assigned
-across units.
+so that the package can construct the treatment dependence structure. We
+often consider that the treatment is assigned \`randomly’, but for this
+package, you need to be able to articulate the process of how treatment
+was assigned across units.
 
-For our storm example, we might assume that any given storm could occur
-in any year, but would always hit the same counties. This means that
-storms are exchangeable across years.
+For our storm example, we might consider that storms are assigned
+randomly in that that any given storm could occur in any year, but would
+always hit the same counties. This means in our treatment design, storms
+are exchangeable across years.
 
 ### Specifying the treatment assignment in `ccvariance`
 
 We now use the first function from this package, `cc_design`, where we
-specify the data, the design approach, and the other units in the
-estimation.
+specify the treatment design, as well as the data and the other units in
+the estimation.
 
-The key approach is specifying a formula of the design approach. For the
-storms example, our design process is `hit ~ year | storm`. This says
-that the `hit` variable is the treatment whose dependence we need to
-establish, the treatment is exchangeable across years, and the footprint
-of the `storm`, which can affect multiple counties, is the underlying
-driver of any unit-level treatment. It is because of this underlying
-dependence that a storm can affect multiple counties that clustered
-standard errors can misstate the estimate precision.
+The primary way to specify the treatment design is by providing a
+formula of the design approach. For the storms example where storms are
+exchangeable across years, our design process is specified as
+`hit ~ year | storm`. This says that the `hit` variable is the treatment
+whose dependence we need to establish, the treatment is exchangeable
+across years, and the footprint of the `storm`, which can affect
+multiple counties, is the underlying driver of any unit-level treatment.
+It is because of this underlying dependence that a storm can affect
+multiple counties that clustered standard errors can misstate the
+estimate precision.
 
 So we would provide our design process as:
 
 ``` r
-des <- cc_design(panel, hit ~ year | storm, unit = "county")
+des <- cc_design(data = panel, formula = hit ~ year | storm, unit = "county")
 ```
 
 For additional details on specifying different designs see: [Describing
@@ -126,9 +131,9 @@ cc_summary(fit, des)
 ```
 
 The default method of standard error estimation uses restricted
-residuals. This means that the confidence intervals may not be
-symmetric, and are found through test inversion. For other options of
-standard error estimation, see: [Standard-error
+residuals. This means that the confidence intervals may not be symmetric
+and are found through test inversion. For other options of standard
+error estimation, see: [Standard-error
 options](guide/standard-errors.md).
 
 ## Testing the coverage with the sharp null test
@@ -141,21 +146,23 @@ A 95% confidence set should contain its target in about 95% of repeated
 treatment assignments. The sharp null test allows us to test whether the
 CC confidence intervals achieve appropriate coverage. The sharp null
 test acts like a permutation test, redrawing treatment according to the
-assignment design and re-estimating the model. It then tests whether the
-confidence sets computed with CC standard errors contains zero, which it
-should 95% of time under a correct specification.
+assignment design and re-estimating the model while fixing the outcome,
+which means the treatment effect should distribute around zero. The
+sharp null test then tests whether the confidence sets computed with CC
+standard errors contains zero, which it should 95% of time under a
+correct specification.
 
 In our example, this means that we can hold employment fixed, while
-resampling treatment draws with our treatment design. In the example
-below, we do this over 500 bootstrap draws. We compare against
-confidence intervals from clustered standard errors at the county level.
-We find that the CC standard errors contain zero 95% of the time
-(`coverage`), achieving correct coverage, while the conventional
-clustered standard errors under-covers with zero in the confidence
-intervals only 85% of the time. This shows that under such a treatment
-design, the CC variance is able to provide reliable inference, while the
-conventional standard errors would misstate the precision of the
-treatment effect.
+resampling treatment draws with our treatment design - ie, redrawing
+storms across years. In the example below, we do this over 500 bootstrap
+draws. We compare against confidence intervals from clustered standard
+errors at the county level. We find that the CC standard errors contain
+zero 95% of the time (`coverage`), achieving correct coverage, while the
+conventional clustered standard errors under-covers with zero in the
+confidence intervals only 85% of the time. This shows that under such a
+treatment design, the CC variance is able to provide reliable inference,
+while the conventional standard errors would misstate the precision of
+the treatment effect.
 
 ``` r
 set.seed(1)
@@ -172,8 +179,9 @@ cc_sharp_null(fit, des, B = 500, compare = list("Clustered by county" = \(f) vco
 The sharp null test also shows that the cc variance has a lower `bias`
 than the conventional standard errors, which is the mean estimated
 variance evaluated at zero divided by the variance of coefficients
-across redraws, minus one. A value close to zero is desirable; -0.40
-means estimated variance is 40% too small on average.
+across redraws, minus one. A value close to zero is desirable, where the
+bias for the clustered standard errors of -0.40 means estimated
+clustered variance is 40% too small on average.
 
 `null_mean` shows the mean coefficient across redraws, which under the
 sharp null, is expected to be close to zero. `sd` shows the standard
