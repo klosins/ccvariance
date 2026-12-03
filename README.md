@@ -131,66 +131,16 @@ and are found through test inversion. For other options of standard
 error estimation, see: [Standard-error
 options](guide/standard-errors.md).
 
-## Testing the coverage with the sharp null test
-
-This package implements a sharp null test, which allows one to directly
-test whether CC standard error estimates provide reliable inference for
-the treatment design.
-
-A 95% confidence set should contain its target in about 95% of repeated
-treatment assignments. The sharp null test allows us to test whether the
-CC confidence intervals achieve appropriate coverage. The sharp null
-test acts like a permutation test, redrawing treatment according to the
-assignment design and re-estimating the model while fixing the outcome,
-which means the treatment effect should distribute around zero. The
-sharp null test then tests whether the confidence sets computed with CC
-standard errors contains zero, which it should 95% of time under a
-correct specification.
-
-In our example, this means that we can hold employment fixed, while
-resampling treatment draws with our treatment design - ie, redrawing
-storms across years. In the example below, we do this over 500 bootstrap
-draws. We compare against confidence intervals from clustered standard
-errors at the county level. We find that the CC standard errors contain
-zero 95% of the time (`coverage`), achieving correct coverage, while the
-conventional clustered standard errors under-covers with zero in the
-confidence intervals only 85% of the time. This shows that under such a
-treatment design, the CC variance is able to provide reliable inference,
-while the conventional standard errors would misstate the precision of
-the treatment effect.
-
-``` r
-set.seed(1)
-cc_sharp_null(fit, des, B = 500, compare = list("Clustered by county" = \(f) vcov(f, vcov = ~county)))
-#> Sharp-null check: outcomes fixed, treatment redrawn from the design
-#> 500 assignments, CC with restricted residuals, design bread
-#> 
-#> Calibration (nominal coverage 95%)
-#>  term              method null_mean    sd    bias coverage reject_zero
-#>   hit                  CC   0.00165 0.182  0.0576    0.950       0.052
-#>   hit Clustered by county   0.00165 0.182 -0.4339    0.854       0.146
-```
-
-The sharp null test also shows that the cc variance has a lower `bias`
-than the conventional standard errors, which is the mean estimated
-variance evaluated at zero divided by the variance of coefficients
-across redraws, minus one. A value close to zero is desirable, where the
-bias for the clustered standard errors of -0.40 means estimated
-clustered variance is 40% too small on average.
-
-`null_mean` shows the mean coefficient across redraws, which under the
-sharp null, is expected to be close to zero. `sd` shows the standard
-deviation of coefficients of the treatment effect across redraws.
-
-`reject_zero` shows the fraction of redraws rejecting a zero
-coefficient. A well-calibrated 5% test should reject about 5% of the
-time, which the test with CC standard errors does, while the
-conventional clustered standard errors rejects too frequently.
-
 ## Using `modelsummary`
 
-You can pass `cc_summary()` directly to `modelsummary()` to display CC
-inference confidence intervals alongside other models.
+You can pass `cc_summary()` directly to `modelsummary()` to produce
+publication-ready regression tables with CC standard errors and confidence
+intervals alongside other approaches to inference. Tables can be exported
+in LaTeX, HTML, Word, and other formats supported by `modelsummary`.
+
+In the example below, we use `modelsummary()` to report the same regression
+estimates with CC and county-clustered standard errors and confidence
+intervals side by side.
 
 ``` r
 library(modelsummary)
@@ -210,6 +160,42 @@ modelsummary(
 |            | \[-2.222, -1.834\]                      | \[-2.207, -1.848\]  |
 | Num.Obs.   | 600                                     | 600                 |
 | Std.Errors | CC (restricted residuals, design bread) | by: county          |
+
+## Optional: A diagnostic check for standard errors
+
+In addition to computing CC standard errors, ccvariance provides a simple diagnostic for evaluating and comparing the performance of different standard error estimators under a given research design.
+
+By repeatedly redrawing treatment assignments while holding observed outcomes fixed, researchers can assess the calibration of standard errors under the sharp null of no treatment effects. This provides a useful check of whether different approaches to inference adequately account for the dependence induced by the treatment assignment mechanism.
+
+This diagnostic can be used independently of the CC variance estimator, including by researchers who simply wish to assess the performance of their existing approach to inference.
+
+### Implementation
+Returning to our storm example, we can evaluate the performance of CC and county-clustered standard errors by holding employment fixed and reassigning storms across years. The function `cc_sharp_null()` implements this exercise using the treatment assignment mechanism we specified earlier.
+
+Below, we compare the two variance estimators over 500 draws from the assignment distribution.
+
+``` r
+set.seed(1)
+cc_sharp_null(fit, des, B = 500, compare = list("Clustered by county" = \(f) vcov(f, vcov = ~county)))
+#> Sharp-null check: outcomes fixed, treatment redrawn from the design
+#> 500 assignments, CC with restricted residuals, design bread
+#> 
+#> Calibration (nominal coverage 95%)
+#>  term              method null_mean    sd    bias coverage reject_zero
+#>   hit                  CC   0.00165 0.182  0.0576    0.950       0.052
+#>   hit Clustered by county   0.00165 0.182 -0.4339    0.854       0.146
+```
+### Interpreting the results
+
+Two particularly useful statistics are `coverage` and `bias`:
+
+- **`coverage`** reports the fraction of confidence intervals that contain zero. For well-calibrated 95% confidence intervals, this number should be close to 0.95. In our example, CC achieves 95% coverage, while county-clustered standard errors achieve only 85.4% coverage.
+
+- **`bias`** measures how much the variance estimator overstates or understates the true variance, approximated by the empirical variance of the treatment coefficient across repeated assignments. A value of zero indicates no bias. In our example, the CC variance estimator overestimates the variance by approximately 6%, while the county-clustered variance estimator underestimates it by approximately 43%.
+
+The remaining output reports the mean treatment coefficient across assignments (`null_mean`), its empirical standard deviation (`sd`), and the fraction of tests that reject a zero treatment effect (`reject_zero`).
+
+In this example, the diagnostic suggests that clustering at the county level does not adequately account for the dependence induced by the treatment assignment mechanism, whereas CC standard errors are well calibrated under the sharp null.
 
 ## Further details
 
