@@ -7,16 +7,11 @@
 treatments are correlated across units, following Klosin & Roth, *Simple
 Standard Errors for Complicated (Quasi-)Experimental Designs*.
 
-In quasi-experimental designs, treatment is often not assigned to units
-independently of one another and treatment assignment may be a function
-of unit characteristics. For example, a hurricane can hit many
-neighbouring counties, and so the treatment of being hit by a hurricane
-is not independent between groups. In addition, certain counties closest
-to the ocean are most likely to be hit by a hurricane. Estimating
-standard errors by clustering by unit in such settings can miss the
-underlying assignment of treatment across units, which causes
-mis-estimated standard errors and misstated precision of the treatment
-estimate.
+In many empirical applications, researchers have a model of how treatment was randomly or quasi-randomly assigned. In simple settings, such as individually randomized or cluster-randomized experiments, conventional heteroskedasticity-robust or clustered standard errors provide familiar approaches to inference. However, in settings with more complicated assignment mechanisms, it is often unclear how to construct appropriate standard errors.
+
+For example, when studying the economic effects of hurricanes, treatment assignments may be correlated across counties because a single hurricane can affect multiple locations. Clustering standard errors at the county level may fail to capture the dependence induced by the treatment assignment process.
+
+The ccvariance package allows researchers to directly incorporate their assumptions about the treatment assignment mechanism into the construction of standard errors. The approach generalizes familiar variance estimators from simple experimental designs to settings with more complicated patterns of treatment dependence.
 
 To use this package you need to have:
 
