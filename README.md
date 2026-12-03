@@ -66,13 +66,15 @@ and the following variables:
 
 
 
-    #>   county year           storm hit employment
-    #> 1      1    1         storm_1   1   48.24893
-    #> 2      2    1         storm_1   1   50.49931
-    #> 3      3    1 storm_1;storm_3   1   50.95185
-    #> 4      4    1         storm_1   1   50.99166
-    #> 5      5    1         storm_1   1   52.37828
-    #> 6      6    1         storm_1   1   51.84993
+```text
+  county year           storm hit employment
+1      1    1         storm_1   1   48.24893
+2      2    1         storm_1   1   50.49931
+3      3    1 storm_1;storm_3   1   50.95185
+4      4    1         storm_1   1   50.99166
+5      5    1         storm_1   1   52.37828
+6      6    1         storm_1   1   51.84993
+```
 
   [see more on the example data generating process](guide/DGP.md)
 
