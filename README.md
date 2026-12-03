@@ -142,19 +142,19 @@ compute joint treatment probabilities.
   which describes how to provide simulated assignments or treatment
   probabilities directly.
 
+### Step 3: Compute CC standard errors
 
-For additional details on specifying different designs see: [Describing
-the design](guide/designs.md). For other methods of inputting the method
-see: [Design input](guide/design_input.md).
-
-### Estimating standard errors in `ccvariance`
-
-Now that we’ve specified the design, `cc_summary(fit, des)` reports the
-regression’s coefficients with CC standard errors, p-values, and
-confidence sets.
+Having estimated our regression model (`fit`) and specified our
+treatment assignment mechanism (`des`), we can now compute CC
+standard errors:
 
 ``` r
 cc_summary(fit, des)
+```
+The function reports the regression estimates, CC standard errors,
+p-values, and confidence intervals.
+
+``` r
 #> Regression coefficients with CC (restricted residuals, design bread) standard errors
 #> 
 #>     Estimate Std. Error 95% low 95% high z value Pr(>|z|)    
@@ -166,13 +166,19 @@ cc_summary(fit, des)
 #> Std. errors, z-stats and p-values test against the null of zero. Confidence intervals are from test inversion.
 ```
 
-The default method of standard error estimation uses restricted
-residuals. This means that the confidence intervals may not be symmetric
-and are found through test inversion. For other options of standard
-error estimation, see: [Standard-error
-options](guide/standard-errors.md).
+The coefficient estimate is unchanged from our original regression.
+The standard errors and confidence intervals now account for the
+treatment assignment mechanism specified in Step 2.
 
-## Using `modelsummary`
+By default, the package uses restricted residuals and constructs
+confidence intervals through test inversion. As a result, confidence
+intervals need not be symmetric around the point estimate.
+For alternative options, see
+[Standard-error options](guide/standard-errors.md).
+
+## Additional functionality
+
+### Exporting regression tables with `modelsummary`
 
 You can pass `cc_summary()` directly to `modelsummary()` to produce
 publication-ready regression tables with CC standard errors and confidence
@@ -202,7 +208,7 @@ modelsummary(
 | Num.Obs.   | 600                                     | 600                 |
 | Std.Errors | CC (restricted residuals, design bread) | by: county          |
 
-## Optional: A diagnostic check for standard errors
+### An optional diagnostic check for standard errors
 
 In addition to computing CC standard errors, ccvariance provides a simple diagnostic for evaluating and comparing the performance of different standard error estimators under a given research design.
 
@@ -210,7 +216,7 @@ By repeatedly redrawing treatment assignments while holding observed outcomes fi
 
 This diagnostic can be used independently of the CC variance estimator, including by researchers who simply wish to assess the performance of their existing approach to inference.
 
-### Implementation
+#### Implementation
 Returning to our storm example, we can evaluate the performance of CC and county-clustered standard errors by holding employment fixed and reassigning storms across years. The function `cc_sharp_null()` implements this exercise using the treatment assignment mechanism we specified earlier.
 
 Below, we compare the two variance estimators over 500 draws from the assignment distribution.
@@ -226,7 +232,7 @@ cc_sharp_null(fit, des, B = 500, compare = list("Clustered by county" = \(f) vco
 #>   hit                  CC   0.00165 0.182  0.0576    0.950       0.052
 #>   hit Clustered by county   0.00165 0.182 -0.4339    0.854       0.146
 ```
-### Interpreting the results
+#### Interpreting the results
 
 Two particularly useful statistics are `coverage` and `bias`:
 
@@ -238,19 +244,24 @@ The remaining output reports the mean treatment coefficient across assignments (
 
 In this example, the diagnostic suggests that clustering at the county level does not adequately account for the dependence induced by the treatment assignment mechanism, whereas CC standard errors are well calibrated under the sharp null.
 
-## Further details
+## Further documentation
 
-There are many options for estimating standard errors and describing the
-treatment design available in `ccvariance`. Please see the following
-documentation:
+- **How do I specify my research design?**
+  [Exchangeable treatment designs](guide/designs.md) provides examples
+  of built-in assignment mechanisms, including complete, stratified,
+  and cluster randomization.
 
-- [Treatment design](guide/designs.md): Each way of stating how
-  treatment was assigned under the permutation approach.
-- [Inputting the design](guide/design_input.md): Other methods of
-  inputting the treatment design
-- [Standard-error options](guide/standard-errors.md): Residual and bread
-  choices, restricted-test confidence sets, and variance-matrix
-  interfaces.
-- [Estimators using the design](guide/estimators.md): This package also
-  provides functions to estimate treatment effects, weighting the data
-  by the treatment propensities following Hájek and Horvitz-Thompson.
+- **What if my assignment mechanism is not built into the package?**
+  [Methods of specifying treatment design](guide/design_input.md)
+  describes how to provide your own simulated treatment assignments
+  or treatment probabilities.
+
+- **What options are available for computing CC standard errors?**
+  [Standard-error options](guide/standard-errors.md) describes
+  alternative residual and bread choices, confidence interval
+  construction, and how to obtain the estimated variance matrix.
+
+- **Can I use CC standard errors with other treatment effect estimators?**
+  [Estimators using the design](guide/estimators.md) describes how
+  to estimate treatment effects using the Hájek and Horvitz-Thompson
+  estimators.
