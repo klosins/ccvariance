@@ -54,12 +54,17 @@ be inappropriate: a single storm can affect multiple counties, and
 different storms may affect overlapping sets of counties, making it
 unclear at what level to cluster.
 
-Suppose we have a panel dataset like the following, where `county` and
-`year` are the group and time units, respectively, `storm` is the name
-the large storms that hit each county, `hit` indicates treatment when a
-county is hit by a storm in that year, and `employment` is the
-percentage employment rate in that county-year ([see more on the example
-data generating process](guide/DGP.md)).
+### Data
+Suppose we have a panel dataset with one observation per county-year
+and the following variables:
+
+- `county`: County identifier.
+- `year`: Year identifier.
+- `storm`: Identifier(s) of the storms that hit the county in that year.
+- `hit`: An indicator for whether the county was hit by a storm.
+- `employment`: The county-level employment rate (in percent).
+
+
 
     #>   county year           storm hit employment
     #> 1      1    1         storm_1   1   48.24893
@@ -69,10 +74,13 @@ data generating process](guide/DGP.md)).
     #> 5      5    1         storm_1   1   52.37828
     #> 6      6    1         storm_1   1   51.84993
 
+  [see more on the example data generating process](guide/DGP.md)
+
+### Step 1: Estimate your regression model
+
 First, estimate the treatment effect as you normally would. For example,
 we estimate the treatment effect of being hit by a large storm on county
-employment with a two-way fixed effects model using the `fixest`
-package:
+employment with a two-way fixed effects model using the `fixest` package:
 
 ``` r
 library(fixest)
@@ -80,29 +88,39 @@ library(fixest)
 fit <- feols(employment ~ hit | county + year, data = panel)
 ```
 
-### Specifying the treatment assignment in `ccvariance`
+No changes to the regression specification are needed to compute
+CC standard errors.
 
-The next step is to specify the treatment assignment mechanism.
-In randomized experiments, this is known from the randomization
-protocol. In quasi-experimental settings, researchers can specify
-how they would generate counterfactual treatment assignments,
-just as they would for a permutation test.
+### Step 2: Specify your treatment assignment mechanism
+
+Rather than specifying a level of clustering, CC standard errors
+require researchers to specify how treatment was assigned.
+
+In randomized experiments, the assignment mechanism is known from
+the randomization protocol. In quasi-experimental settings,
+researchers can describe how they would generate counterfactual
+treatment assignments, just as they would for a permutation test.
+
+The `cc_design()` function constructs the design object needed
+to compute CC standard errors.
+
+Researchers can specify their assignment mechanism in three ways:
+
+- A formula describing an exchangeable treatment assignment scheme.
+- A set of simulated counterfactual treatment assignments.
+- A matrix of marginal and joint treatment probabilities.
 
 In our storm example, we assume that storms are exchangeable across
 years, holding their geographic footprints fixed. That is, a storm
 could have occurred in a different year but would have affected
 the same set of counties.
 
-The package has built-in support for this and several other common
-assignment mechanisms, which researchers can specify using a simple
-formula. We now use the first function from this package, `cc_design`, where we
-specify the treatment design, as well as the data and the other units in
-the estimation.
+The package has built-in support for this assignment mechanism,
+so we can specify our design using a simple formula:
 
 ``` r
 des <- cc_design(data = panel, formula = hit ~ year | storm, unit = "county")
 ```
-
 The formula `hit ~ year | storm` tells the package that:
 
 - `hit` is the treatment exposure of interest.
@@ -113,6 +131,16 @@ The package uses this information to construct the dependence
 structure of treatment exposures across county-years. Researchers
 do not need to manually simulate counterfactual assignments or
 compute joint treatment probabilities.
+
+**How do I specify my own research design?**
+
+- For other exchangeable assignment schemes, including complete,
+  stratified, and cluster randomization, see
+  [Exchangeable treatment designs](guide/designs.md).
+- For more general assignment schemes, see
+  [Methods of specifying treatment design](guide/design_input.md),
+  which describes how to provide simulated assignments or treatment
+  probabilities directly.
 
 
 For additional details on specifying different designs see: [Describing
