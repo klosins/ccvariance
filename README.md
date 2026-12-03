@@ -36,11 +36,14 @@ library(ccvariance)
 
 ## Estimate CC standard errors for an estimated model
 
-As an example, suppose we are interested in estimating the effect of
-large, destructive storms on county-level employment. Storms can exhibit
-complex dependence across units because a single storm can hit multiple
-counties at the same time and counties that are closer to the coast are
-more likely to be hit by a storm in any given year.
+To illustrate how to use `ccvariance`, we walk through an example in
+which we estimate the effect of large, destructive storms on county-level
+employment.
+
+This setting illustrates why conventional clustered standard errors may
+be inappropriate: a single storm can affect multiple counties, and
+different storms may affect overlapping sets of counties, making it
+unclear at what level to cluster.
 
 Suppose we have a panel dataset like the following, where `county` and
 `year` are the group and time units, respectively, `storm` is the name
@@ -68,39 +71,40 @@ library(fixest)
 fit <- feols(employment ~ hit | county + year, data = panel)
 ```
 
-The second piece you need to provide is the treatment assignment process
-so that the package can construct the treatment dependence structure. We
-often consider that the treatment is assigned \`randomly’, but for this
-package, you need to be able to articulate the process of how treatment
-was assigned across units.
-
-For our storm example, we might consider that storms are assigned
-randomly in that that any given storm could occur in any year, but would
-always hit the same counties. This means in our treatment design, storms
-are exchangeable across years.
-
 ### Specifying the treatment assignment in `ccvariance`
 
-We now use the first function from this package, `cc_design`, where we
+The next step is to specify the treatment assignment mechanism.
+In randomized experiments, this is known from the randomization
+protocol. In quasi-experimental settings, researchers can specify
+how they would generate counterfactual treatment assignments,
+just as they would for a permutation test.
+
+In our storm example, we assume that storms are exchangeable across
+years, holding their geographic footprints fixed. That is, a storm
+could have occurred in a different year but would have affected
+the same set of counties.
+
+The package has built-in support for this and several other common
+assignment mechanisms, which researchers can specify using a simple
+formula. We now use the first function from this package, `cc_design`, where we
 specify the treatment design, as well as the data and the other units in
 the estimation.
-
-The primary way to specify the treatment design is by providing a
-formula of the design approach. For the storms example where storms are
-exchangeable across years, our design process is specified as
-`hit ~ year | storm`. This says that the `hit` variable is the treatment
-whose dependence we need to establish, the treatment is exchangeable
-across years, and the footprint of the `storm`, which can affect
-multiple counties, is the underlying driver of any unit-level treatment.
-It is because of this underlying dependence that a storm can affect
-multiple counties that clustered standard errors can misstate the
-estimate precision.
-
-So we would provide our design process as:
 
 ``` r
 des <- cc_design(data = panel, formula = hit ~ year | storm, unit = "county")
 ```
+
+The formula `hit ~ year | storm` tells the package that:
+
+- `hit` is the treatment exposure of interest.
+- `year` is the dimension across which storms are exchangeable.
+- `storm` identifies the events whose geographic footprints are held fixed.
+
+The package uses this information to construct the dependence
+structure of treatment exposures across county-years. Researchers
+do not need to manually simulate counterfactual assignments or
+compute joint treatment probabilities.
+
 
 For additional details on specifying different designs see: [Describing
 the design](guide/designs.md). For other methods of inputting the method
