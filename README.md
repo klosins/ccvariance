@@ -3,7 +3,7 @@
 
 ## Standard errors for when treatment is correlated across units
 
-`ccvariance` provides standard errors for regression estimates when
+The `ccvariance` package provides standard errors for regression estimates when
 treatments are correlated across units, following Klosin & Roth, *Simple
 Standard Errors for Complicated (Quasi-)Experimental Designs*.
 
@@ -13,17 +13,26 @@ For example, when studying the economic effects of hurricanes, treatment assignm
 
 The ccvariance package allows researchers to directly incorporate their assumptions about the treatment assignment mechanism into the construction of standard errors. The approach generalizes familiar variance estimators from simple experimental designs to settings with more complicated patterns of treatment dependence.
 
-To use this package you need to have:
+## Getting started
+Computing CC standard errors involves three steps:
 
-1.  A linear model that estimates the effect of a binary treatment. This
-    package currently works with models estimated with `fixest::feols()`
-    or `lm()`, and implements the estimators of Hájek and
-    Horvitz-Thompson ([more details](guide/estimators.md)).
-2.  A way to specify the design of the treatment assignment.
+1. **Estimate your regression model** as you normally would, using
+   `fixest::feols()` or `lm()` or with a Hájek 
+    Horvitz-Thompson estimator ([more details](guide/estimators.md)).
+2. **Specify your treatment assignment mechanism** using `cc_design()`.
+3. **Compute CC standard errors** using `cc_summary()`.
 
-With those two things, this package supplies standard errors that take
-into account the underlying treatment assignment across units, ensuring
-correctly stated precision of treatment effects.
+The basic workflow is:
+
+``` r
+fit <- feols(...)
+des <- cc_design(...)
+cc_summary(fit, des)
+```
+The package provides several ways to specify the treatment assignment
+mechanism, including built-in formulas for common assignment schemes,
+user-provided draws of counterfactual treatment assignments, and
+directly supplied treatment probabilities.
 
 ## Installation
 
@@ -34,7 +43,7 @@ pak::pak("klosins/ccvariance")
 library(ccvariance)
 ```
 
-## Estimate CC standard errors for an estimated model
+## Worked example:  Estimate CC standard errors for the economic effects of storms
 
 To illustrate how to use `ccvariance`, we walk through an example in
 which we estimate the effect of large, destructive storms on county-level
