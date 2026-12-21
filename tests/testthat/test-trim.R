@@ -55,11 +55,11 @@ kept_des <- cc_design(probs = P[keep_cell, keep_cell], unit = "cell", treatment 
 test_that("every front end matches the regression and design on the retained rows", {
   expect_true(any(long_p == 0) && any(long_p > 0 & long_p < 0.05) && nrow(kept) > 0L)
   fits <- list(
-    list(lm(employment ~ hit + x, long, weights = w), lm(employment ~ hit + x, kept, weights = w))
+    list(lm(attendance ~ hit + x, long, weights = w), lm(attendance ~ hit + x, kept, weights = w))
   )
   if (requireNamespace("fixest", quietly = TRUE)) {
-    fits <- c(fits, list(list(fixest::feols(employment ~ hit + x | county + year, long),
-                              fixest::feols(employment ~ hit + x | county + year, kept))))
+    fits <- c(fits, list(list(fixest::feols(attendance ~ hit + x | county + year, long),
+                              fixest::feols(attendance ~ hit + x | county + year, kept))))
   }
   for (f in fits) {
     s <- cc_summary(f[[1L]], long_des)
@@ -82,9 +82,9 @@ test_that("every front end matches the regression and design on the retained row
 
 test_that("the sharp-null check runs on the retained rows", {
   set.seed(4)
-  a <- cc_sharp_null(lm(employment ~ hit + x, long), long_des, B = 15)
+  a <- cc_sharp_null(lm(attendance ~ hit + x, long), long_des, B = 15)
   set.seed(4)
-  b <- cc_sharp_null(lm(employment ~ hit + x, kept), long_des, B = 15)
+  b <- cc_sharp_null(lm(attendance ~ hit + x, kept), long_des, B = 15)
   expect_equal(a$estimates, b$estimates)
   expect_equal(a$calibration, b$calibration)
   expect_equal(a$n_trimmed, nrow(long) - nrow(kept))
@@ -92,8 +92,8 @@ test_that("the sharp-null check runs on the retained rows", {
 })
 
 test_that("cc_estimate refits and averages over retained rows", {
-  fit <- lm(employment ~ hit + x, long)
-  refit <- lm(employment ~ hit + x, kept)
+  fit <- lm(attendance ~ hit + x, long)
+  refit <- lm(attendance ~ hit + x, kept)
   use <- long_p >= 0.05
   e <- resid(refit)
   d <- kept$hit
@@ -119,7 +119,7 @@ test_that("cc_estimate refits and averages over retained rows", {
 })
 
 test_that("trim is checked, and failed refits say what to do", {
-  fit <- lm(employment ~ hit, long)
+  fit <- lm(attendance ~ hit, long)
   for (bad in list(-0.1, 1, 5, NA_real_, "a", c(0.1, 0.2))) {
     expect_error(vcovCC(fit, long_des, trim = bad), "`trim` must be")
     expect_error(cc_estimate(fit, long_des, trim = bad), "`trim` must be")
@@ -128,10 +128,10 @@ test_that("trim is checked, and failed refits say what to do", {
   expect_error(vcovCC(lm(y ~ d, data.frame(id = c("A", "B", "C", "D"), d = c(1, 0, 0, 1), y = 1:4)),
                       trim_des, trim = 0.9), "below `trim`")
   outside <- long$w
-  by_vector <- lm(employment ~ hit, long, weights = outside)
+  by_vector <- lm(attendance ~ hit, long, weights = outside)
   expect_error(vcovCC(by_vector, long_des), "Could not refit")
   skip_if_not_installed("fixest")
   first <- seq_len(nrow(long)) <= 500
-  by_index <- fixest::feols(employment ~ hit, long, subset = first)
+  by_index <- fixest::feols(attendance ~ hit, long, subset = first)
   expect_error(vcovCC(by_index, long_des), "Could not refit|every remaining row")
 })

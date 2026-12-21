@@ -9,7 +9,7 @@ Standard Errors for Complicated (Quasi-)Experimental Designs*.
 
 In many empirical applications, researchers have a model of how treatment was randomly or quasi-randomly assigned. In simple settings, such as individually randomized or cluster-randomized experiments, conventional heteroskedasticity-robust or clustered standard errors provide familiar approaches to inference. However, in settings with more complicated assignment mechanisms, it is often unclear how to construct appropriate standard errors.
 
-For example, when studying the economic effects of hurricanes, treatment assignments may be correlated across counties because a single hurricane can affect multiple locations. Clustering standard errors at the county level may fail to capture the dependence induced by the treatment assignment process.
+For example, consider the effect of rainfall on political participation, as in Madestam et al. (2013). A single rainstorm can affect multiple counties, so clustering standard errors by county may miss dependence across counties.
 
 The ccvariance package allows researchers to directly incorporate their assumptions about the treatment assignment mechanism into the construction of standard errors. The approach generalizes familiar variance estimators from simple experimental designs to settings with more complicated patterns of treatment dependence.
 
@@ -43,11 +43,9 @@ pak::pak("klosins/ccvariance")
 library(ccvariance)
 ```
 
-## Worked example:  Estimate CC standard errors for the economic effects of storms
+## Worked example: Rainstorms and political rally attendance
 
-To illustrate how to use `ccvariance`, we walk through an example in
-which we estimate the effect of large, destructive storms on county-level
-employment.
+Inspired by Madestam et al. (2013), we use a fully synthetic county-year panel to estimate the effect of rainstorms on attendance at political rallies.
 
 This setting illustrates why conventional clustered standard errors may
 be inappropriate: a single storm can affect multiple counties, and
@@ -62,12 +60,12 @@ and the following variables:
 - `year`: Year identifier.
 - `storm`: Identifier(s) of the storms that hit the county in that year.
 - `hit`: An indicator for whether the county was hit by a storm.
-- `employment`: The county-level employment rate (in percent).
+- `attendance`: An index of political rally attendance in the county.
 
 
 
 ```text
-  county year           storm hit employment
+  county year           storm hit attendance
 1      1    1         storm_1   1   48.24893
 2      2    1         storm_1   1   50.49931
 3      3    1 storm_1;storm_3   1   50.95185
@@ -81,13 +79,13 @@ and the following variables:
 ### Step 1: Estimate your regression model
 
 First, estimate the treatment effect as you normally would. For example,
-we estimate the treatment effect of being hit by a large storm on county
-employment with a two-way fixed effects model using the `fixest` package:
+we estimate the treatment effect of being hit by a rainstorm on rally
+attendance with a two-way fixed effects model using the `fixest` package:
 
 ``` r
 library(fixest)
 
-fit <- feols(employment ~ hit | county + year, data = panel)
+fit <- feols(attendance ~ hit | county + year, data = panel)
 ```
 
 No changes to the regression specification are needed to compute
@@ -172,6 +170,8 @@ The coefficient estimate is unchanged from our original regression.
 The standard errors and confidence intervals now account for the
 treatment assignment mechanism specified in Step 2.
 
+The output also reports the number of connected components (CC). The CC estimator performs well when the number of connected components is large. As a rule of thumb, we recommend exercising caution when there are fewer than 40 connected components. In our example, there are 288 connected components.
+
 By default, the package uses restricted residuals and constructs
 confidence intervals through test inversion. As a result, confidence
 intervals need not be symmetric around the point estimate.
@@ -219,7 +219,7 @@ By repeatedly redrawing treatment assignments while holding observed outcomes fi
 This diagnostic can be used independently of the CC variance estimator, including by researchers who simply wish to assess the performance of their existing approach to inference.
 
 #### Implementation
-Returning to our storm example, we can evaluate the performance of CC and county-clustered standard errors by holding employment fixed and reassigning storms across years. The function `cc_sharp_null()` implements this exercise using the treatment assignment mechanism we specified earlier.
+Returning to our storm example, we can evaluate the performance of CC and county-clustered standard errors by holding attendance fixed and reassigning storms across years. The function `cc_sharp_null()` implements this exercise using the treatment assignment mechanism we specified earlier.
 
 Below, we compare the two variance estimators over 500 draws from the assignment distribution.
 

@@ -17,10 +17,10 @@ The Hájek and Horvitz-Thompson estimators use inverse treatment probabilities t
 
 ## Using the regression and treatment design
 
-As in the [README](../README.md), suppose we have estimated the effect of storms on employment and specified how storms could have been assigned across years. First, estimate the model with `fixest::feols()` or `lm()`, as our package leverages the internal workings of these regression tools.
+As in the [README](../README.md), suppose we have estimated the effect of storms on attendance and specified how storms could have been assigned across years. First, estimate the model with `fixest::feols()` or `lm()`, as our package leverages the internal workings of these regression tools.
 
 ```{r model}
-fit <- fixest::feols(employment ~ hit | county + year, data = panel)
+fit <- fixest::feols(attendance ~ hit | county + year, data = panel)
 des <- cc_design(panel, hit ~ year | storm, unit = "county")
 ```
 

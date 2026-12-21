@@ -19,7 +19,7 @@ devtools::load_all("..", quiet = TRUE)
 
 `ccvariance` provides standard errors for regression estimates when treatments are correlated across units, following Klosin & Roth, *Simple Standard Errors for Complicated (Quasi-)Experimental Designs*.
 
-In quasi-experimental designs, treatment is often not assigned to units independently of one another and treatment assignment may be a function of unit characteristics. For example, a hurricane can hit many neighbouring counties, and so the treatment of being hit by a hurricane is not independent between groups. In addition, certain counties closest to the ocean are most likely to be hit by a hurricane. Estimating standard errors by clustering by unit in such settings can miss the underlying assignment of treatment across units, which causes mis-estimated standard errors and misstated precision of the treatment estimate.
+For example, consider the effect of rainfall on political participation, as in Madestam et al. (2013). A single rainstorm can affect multiple counties, so clustering standard errors by county may miss dependence across counties.
 
 To use this package you need to have:
 
@@ -40,9 +40,9 @@ library(ccvariance)
 
 ## Estimate CC standard errors for an estimated model
 
-As an example, suppose we are interested in estimating the effect of large, destructive storms on county-level employment. Storms can exhibit complex dependence across units because a single storm can hit multiple counties at the same time and counties that are closer to the coast are more likely to be hit by a storm in any given year.
+Inspired by Madestam et al. (2013), we use a fully synthetic county-year panel to estimate the effect of rainstorms on attendance at political rallies. Storms can exhibit complex dependence across units because a single storm can hit multiple counties at the same time and counties that are closer to the coast are more likely to be hit by a storm in any given year.
 
-Suppose we have a panel dataset like the following, where `county` and `year` are the group and time units, respectively, `storm` is the name the large storms that hit each county, `hit` indicates treatment when a county is hit by a storm in that year, and `employment` is the percentage employment rate in that county-year ([see more on the example data generating process](guide/DGP.md)).
+Suppose we have a panel dataset like the following, where `county` and `year` are the group and time units, respectively, `storm` is the list of rainstorms that hit each county, `hit` indicates treatment when a county is hit by a storm in that year, and `attendance` is the political rally attendance index for that county-year ([see more on the example data generating process](guide/DGP.md)).
 
 ```{r data, echo=FALSE}
 set.seed(1)
@@ -51,12 +51,12 @@ panel <- simulate_storms(n_counties = 40, n_years = 15, tau = -2)
 head(panel)
 ```
 
-First, estimate the treatment effect as you normally would. For example, we estimate the treatment effect of being hit by a large storm on county employment with a two-way fixed effects model using the `fixest` package:
+First, estimate the treatment effect as you normally would. For example, we estimate the treatment effect of being hit by a rainstorm on rally attendance with a two-way fixed effects model using the `fixest` package:
 
 ```{r fit, message=FALSE}
 library(fixest)
 
-fit <- feols(employment ~ hit | county + year, data = panel)
+fit <- feols(attendance ~ hit | county + year, data = panel)
 ```
 
 The second piece you need to provide is the treatment assignment process so that the package can construct the treatment dependence structure. We often consider that the treatment is assigned `randomly', but for this package, you need to be able to articulate the process of how treatment was assigned across units. 
@@ -83,6 +83,8 @@ Now that we've specified the design,  `cc_summary(fit, des)` reports the regress
 cc_summary(fit, des)
 ```   
 
+The output also reports the number of connected components (CC). The CC estimator performs well when the number of connected components is large. As a rule of thumb, we recommend exercising caution when there are fewer than 40 connected components. In our example, there are 288 connected components.
+
 The default method of standard error estimation  uses restricted residuals.  This means that the confidence intervals may not be symmetric and are found through test inversion. For other options of standard error estimation, see: [Standard-error options](guide/standard-errors.md).
 
 ## Testing the coverage with the sharp null test
@@ -91,7 +93,7 @@ This package implements a sharp null test, which allows one to directly test whe
 
 A 95% confidence set should contain its target in about 95% of repeated treatment assignments. The sharp null test allows us to test whether the CC confidence intervals achieve appropriate coverage. The sharp null test acts like a permutation test, redrawing treatment according to the assignment design and re-estimating the model while fixing the outcome, which means the treatment effect should distribute around zero. The sharp null test then tests whether the confidence sets computed with CC standard errors contains zero, which it should 95% of time under a correct specification.
 
-In our example, this means that we can hold employment fixed, while resampling treatment draws with our treatment design - ie, redrawing storms across years. In the example below, we do this over 500 bootstrap draws. We compare against confidence intervals from clustered standard errors at the county level. We find that the CC standard errors contain zero 95% of the time (`coverage`), achieving correct coverage, while the conventional clustered standard errors under-covers with zero in the confidence intervals only 85% of the time. This shows that under such a treatment design, the CC variance is able to provide reliable inference, while the conventional standard errors would misstate the precision of the treatment effect.
+In our example, this means that we can hold attendance fixed, while resampling treatment draws with our treatment design - ie, redrawing storms across years. In the example below, we do this over 500 bootstrap draws. We compare against confidence intervals from clustered standard errors at the county level. We find that the CC standard errors contain zero 95% of the time (`coverage`), achieving correct coverage, while the conventional clustered standard errors under-covers with zero in the confidence intervals only 85% of the time. This shows that under such a treatment design, the CC variance is able to provide reliable inference, while the conventional standard errors would misstate the precision of the treatment effect.
 
 ```{r sharpnull}
 set.seed(1)

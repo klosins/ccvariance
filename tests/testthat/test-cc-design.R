@@ -81,7 +81,7 @@ test_that("probs accepts a sparse Matrix and print reports the design", {
 test_that("simulate_storms returns a consistent storm panel", {
   set.seed(4)
   panel <- simulate_storms(n_counties = 20, n_years = 5, storms_per_year = 2)
-  expect_named(panel, c("county", "year", "storm", "hit", "employment"))
+  expect_named(panel, c("county", "year", "storm", "hit", "attendance"))
   expect_equal(nrow(panel), 100)
   expect_equal(panel$hit == 1, !is.na(panel$storm))
   storms <- tapply(panel$storm, panel$year, function(s) unique(unlist(strsplit(na.omit(s), ";"))))

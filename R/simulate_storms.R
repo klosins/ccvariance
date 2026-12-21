@@ -3,24 +3,24 @@
 #' Counties sit along a coastline, numbered from the coast inland. Each year
 #' has `storms_per_year` storms. A storm hits a contiguous stretch of
 #' counties, centred closer to the coast more often. A county hit by several
-#' storms in one year lists them in `storm` separated by `;`. Employment is
+#' storms in one year lists them in `storm` separated by `;`. The rally attendance index is
 #'
-#' `employment_it = alpha_i + gamma_t + tau * hit_it + e_it`,
+#' `attendance_it = alpha_i + gamma_t + tau * hit_it + e_it`,
 #'
 #' with `alpha_i` rising inland. Coastal counties are hit more often and have
-#' lower employment, so the unweighted difference in means is biased for
+#' lower attendance, so the unweighted difference in means is biased for
 #' `tau` while inverse-probability estimators are not.
 #'
 #' @param n_counties Number of counties.
 #' @param n_years Number of years.
 #' @param storms_per_year Number of storms each year.
-#' @param tau Treatment effect of a storm hit on employment.
+#' @param tau Effect of a storm hit on rally attendance in index points.
 #' @param max_radius Largest storm radius, in counties.
 #' @param sd Standard deviation of the idiosyncratic error.
 #'
 #' @return A data frame with columns `county`, `year`, `storm` (`NA` when the
 #'   county is not hit, `;`-separated when several storms hit it), `hit`, and
-#'   `employment`.
+#'   `attendance`.
 #' @export
 simulate_storms <- function(
   n_counties = 40L,
@@ -58,7 +58,7 @@ simulate_storms <- function(
   panel$hit <- as.integer(!is.na(panel$storm))
   alpha <- 50 + 20 * seq_len(n_counties) / n_counties
   gamma <- stats::rnorm(n_years)
-  panel$employment <- alpha[panel$county] + gamma[panel$year] +
+  panel$attendance <- alpha[panel$county] + gamma[panel$year] +
     tau * panel$hit + stats::rnorm(nrow(panel), sd = sd)
   panel
 }

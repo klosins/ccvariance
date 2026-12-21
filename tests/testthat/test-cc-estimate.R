@@ -4,7 +4,7 @@ panel <- simulate_storms(n_counties = 40, n_years = 12, storms_per_year = 3, tau
 design <- suppressWarnings(cc_design(panel, hit ~ year | storm, unit = "county"))
 used <- panel[match(design$keys, paste(panel$county, panel$year, sep = ":")), ]
 p <- unname(design$probability)
-raw <- lm(employment ~ 0 + hit, used)
+raw <- lm(attendance ~ 0 + hit, used)
 fit_ht <- cc_estimate(raw, design, estimator = "ht")
 fit_hajek <- cc_estimate(raw, design)
 EZZ <- design$prepared$joint_probabilities
@@ -16,14 +16,14 @@ test_that("the estimate is the predicted effect plus weighted residuals", {
                cc_two_exposure_variance(c(used$hit * e, -(1 - used$hit) * e), EZZ))
   # With no controls, Hajek is the plain Hajek estimator: WLS with inverse
   # probability of the observed arm.
-  expect_equal(unname(coef(fit_hajek)), hajek_estimate(used$employment, used$hit, p, 1 - p, 1, 0))
+  expect_equal(unname(coef(fit_hajek)), hajek_estimate(used$attendance, used$hit, p, 1 - p, 1, 0))
   w <- ifelse(used$hit == 1, 1 / p, 1 / (1 - p))
-  expect_equal(unname(coef(fit_hajek)), unname(coef(lm(employment ~ hit, data = used, weights = w))[2]))
+  expect_equal(unname(coef(fit_hajek)), unname(coef(lm(attendance ~ hit, data = used, weights = w))[2]))
 })
 
 test_that("controls and fixed effects enter through the fit", {
   skip_if_not_installed("fixest")
-  fit <- fixest::feols(employment ~ hit | county + year, used)
+  fit <- fixest::feols(attendance ~ hit | county + year, used)
   e <- resid(fit)
   tau <- coef(fit)[["hit"]]
   adj_ht <- cc_estimate(fit, design, "ht")
@@ -33,7 +33,7 @@ test_that("controls and fixed effects enter through the fit", {
   expect_equal(vcov(adj_ht)[1, 1],
                cc_two_exposure_variance(c(used$hit * e, -(1 - used$hit) * e), EZZ))
   # Same answer from explicit dummies; HT is now as tight as Hajek.
-  dummies <- lm(employment ~ hit + factor(county) + factor(year), used)
+  dummies <- lm(attendance ~ hit + factor(county) + factor(year), used)
   expect_equal(coef(cc_estimate(dummies, design, "ht")), coef(adj_ht), tolerance = 1e-6)
   expect_lt(vcov(adj_ht)[1, 1], 2 * vcov(adj_hajek)[1, 1])
   expect_lt(abs(coef(adj_hajek) - (-2)), 3 * sqrt(vcov(adj_hajek)[1, 1]))
@@ -42,7 +42,7 @@ test_that("controls and fixed effects enter through the fit", {
   # With treatment interacted with a control, the predicted effect is averaged
   # over rows.
   used$x <- used$county / 40
-  inter <- lm(employment ~ hit * x, used)
+  inter <- lm(attendance ~ hit * x, used)
   b <- coef(inter)
   expect_equal(unname(coef(suppressWarnings(cc_estimate(inter, design, "ht")))),
                mean(b[["hit"]] + b[["hit:x"]] * used$x) +
@@ -50,10 +50,10 @@ test_that("controls and fixed effects enter through the fit", {
 
   # A regression on part of the design averages over its own rows.
   half <- used[used$year <= 6, ]
-  part <- cc_estimate(lm(employment ~ hit, half), design, "ht")
+  part <- cc_estimate(lm(attendance ~ hit, half), design, "ht")
   expect_equal(nobs(part), nrow(half))
   ph <- p[used$year <= 6]
-  half_fit <- lm(employment ~ hit, half)
+  half_fit <- lm(attendance ~ hit, half)
   expect_equal(unname(coef(part)),
                coef(half_fit)[["hit"]] + ht_estimate(resid(half_fit), half$hit, ph, 1 - ph, 1, 0))
 })
@@ -142,13 +142,13 @@ test_that("cc_summary reports a cc_estimate fit with confidence intervals", {
 })
 
 test_that("cc_estimate rejects malformed inputs", {
-  expect_error(cc_estimate(employment ~ hit, design), "`lm` or `feols`")
+  expect_error(cc_estimate(attendance ~ hit, design), "`lm` or `feols`")
   expect_error(cc_estimate(raw, list()), "cc_design")
   expect_error(cc_estimate(raw, design, estimator = "ols"))
   extra <- rbind(used, transform(used[1, ], county = 99))
-  expect_error(cc_estimate(lm(employment ~ 0 + hit, extra), design), "not unit-periods of the design")
-  expect_error(cc_estimate(lm(employment ~ 0 + hit, rbind(used, used[1, ])), design), "one row")
-  expect_error(cc_estimate(lm(employment ~ 0 + year, used), design), "must enter the regression")
+  expect_error(cc_estimate(lm(attendance ~ 0 + hit, extra), design), "not unit-periods of the design")
+  expect_error(cc_estimate(lm(attendance ~ 0 + hit, rbind(used, used[1, ])), design), "one row")
+  expect_error(cc_estimate(lm(attendance ~ 0 + year, used), design), "must enter the regression")
 })
 
 test_that("a negative CC variance gives NA standard errors, not zero or NaN", {
@@ -156,7 +156,7 @@ test_that("a negative CC variance gives NA standard errors, not zero or NaN", {
   panel <- simulate_storms(n_counties = 15, n_years = 20, storms_per_year = 2)
   design <- suppressWarnings(cc_design(panel, hit ~ year | storm, unit = "county"))
   used <- panel[paste(panel$county, panel$year, sep = ":") %in% design$keys, ]
-  expect_warning(fit <- cc_estimate(lm(employment ~ 0 + hit, used), design), "negative")
+  expect_warning(fit <- cc_estimate(lm(attendance ~ 0 + hit, used), design), "negative")
 
   expect_lt(fit$cc_variance, 0)
   expect_true(is.na(vcov(fit)[1, 1]))
@@ -180,7 +180,7 @@ test_that("negative single-draw CC variances are noise around a conservative mea
   panel <- simulate_storms(n_counties = 15, n_years = 20, storms_per_year = 2)
   design <- suppressWarnings(cc_design(panel, hit ~ year | storm, unit = "county"))
   rows <- match(design$keys, paste(panel$county, panel$year, sep = ":"))
-  y0 <- panel$employment[rows] + 2 * panel$hit[rows]
+  y0 <- panel$attendance[rows] + 2 * panel$hit[rows]
 
   hits <- panel[panel$hit == 1, ]
   labels <- strsplit(hits$storm, ";")

@@ -20,7 +20,7 @@ simulate_storms(
 
 \item{storms_per_year}{Number of storms each year.}
 
-\item{tau}{Treatment effect of a storm hit on employment.}
+\item{tau}{Effect of a storm hit on rally attendance in index points.}
 
 \item{max_radius}{Largest storm radius, in counties.}
 
@@ -29,18 +29,18 @@ simulate_storms(
 \value{
 A data frame with columns \code{county}, \code{year}, \code{storm} (\code{NA} when the
 county is not hit, \verb{;}-separated when several storms hit it), \code{hit}, and
-\code{employment}.
+\code{attendance}.
 }
 \description{
 Counties sit along a coastline, numbered from the coast inland. Each year
 has \code{storms_per_year} storms. A storm hits a contiguous stretch of
 counties, centred closer to the coast more often. A county hit by several
-storms in one year lists them in \code{storm} separated by \verb{;}. Employment is
+storms in one year lists them in \code{storm} separated by \verb{;}. The rally attendance index is
 }
 \details{
-\code{employment_it = alpha_i + gamma_t + tau * hit_it + e_it},
+\code{attendance_it = alpha_i + gamma_t + tau * hit_it + e_it},
 
 with \code{alpha_i} rising inland. Coastal counties are hit more often and have
-lower employment, so the unweighted difference in means is biased for
+lower attendance, so the unweighted difference in means is biased for
 \code{tau} while inverse-probability estimators are not.
 }

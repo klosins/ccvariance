@@ -12,7 +12,7 @@ So if our data is a panel of counties by year with the storms that hit them:
 
 ```r
 head(panel)
-#>   county year           storm hit employment
+#>   county year           storm hit attendance
 #> 1      1    1         storm_1   1   48.24893
 #> 2      2    1         storm_1   1   50.49931
 #> 3      3    1 storm_1;storm_3   1   50.95185
@@ -37,7 +37,7 @@ For additional details on specifying different exchangeability designs, for exam
 
 Some treatment may arise from complex assignment processes that can be simulated using knowledge of the underlying treatment assignment process.
 
-For example, hurricanes arise from complex weather systems, but alternative weather patterns and hurricane assignment may be able to be simulated from weather simulator tools.
+For example, a weather model can simulate alternative rainstorm paths.
 
 If you have simulations of the treatment, you can provide a dataset where each row is a draw-group-time triple. For example, if we had a weather simulator for when a storm was to hit a county in a year, over many draws, we could provide the simulated data:
 
